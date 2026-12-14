@@ -29,6 +29,13 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     reference cycles if the object list is passed up the call-stack. Therefore,
     frame objects are not included by default.
 
+    Note that the returned list holds strong references to all returned
+    objects. When calling `get_objects` repeatedly in a loop, keeping the
+    previous list assigned to a variable prevents those objects from being
+    garbage collected and retains the prior snapshot in the next call. Delete
+    the variable (or set it to `None`) before calling `get_objects` again, or
+    pass `muppy.get_objects()` directly to `summary.summarize`.
+
     Keyword arguments:
     remove_dups -- if True, all duplicate objects will be removed.
     include_frames -- if True, includes frame objects.
