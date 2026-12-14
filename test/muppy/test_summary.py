@@ -36,12 +36,10 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(summary._repr(func, 1), 'function (func)')
         self.assertEqual(summary._repr(func, verbosity=1),
                          'function (func)')
-        self.assertEqual(summary._repr(func, verbosity=2),
-                         'function (muppy.test_summary.func)')
-        self.assertEqual(summary._repr(func, verbosity=3),
-                         'function (muppy.test_summary.func)')
-        self.assertEqual(summary._repr(func, verbosity=100),
-                         'function (muppy.test_summary.func)')
+        expected_verbose = 'function (%s.func)' % __name__
+        self.assertEqual(summary._repr(func, verbosity=2), expected_verbose)
+        self.assertEqual(summary._repr(func, verbosity=3), expected_verbose)
+        self.assertEqual(summary._repr(func, verbosity=100), expected_verbose)
 
     def test_summarize(self):
         """Test summarize method. """
