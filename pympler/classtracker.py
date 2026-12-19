@@ -131,6 +131,14 @@ class TrackedObject(object):
         objects.
         """
         obj = self.ref()
+        # Tracker snapshots expose the instance dictionary as a named node.
+        # On CPython 3.13+, materialize it so dynamically added attributes
+        # are included alongside statically declared instance attributes.
+        if obj is not None:
+            try:
+                vars(obj)
+            except TypeError:
+                pass  # Instances without a __dict__
         self.snapshots.append(
             (ts, sizer.asized(obj, detail=self._resolution_level))
         )
