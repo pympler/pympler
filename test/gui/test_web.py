@@ -1,4 +1,5 @@
 
+import re
 import sys
 import unittest
 
@@ -141,8 +142,19 @@ class WebGuiTest(unittest.TestCase):
         for threadid in sys._current_frames():
             resp = self.get('/traceback/%d' % threadid, status=200)
             if threadid == get_current_thread_id():
-                locals_id = id(locals())
-                self.assertTrue('id="%d' % locals_id in resp, resp)
+                if sys.version_info < (3, 13):
+                    locals_id = id(locals())
+                    self.assertTrue('id="%d' % locals_id in resp, resp)
+                else:
+                    # PEP 667: locals() returns a dict snapshot while
+                    # frame.f_locals returns a FrameLocalsProxy with a
+                    # different id.
+                    match = re.search(
+                        r'<span class="function">test_traceback</span>.*?'
+                        r'<a class="expand_local" id="(\d+)"',
+                        resp, re.DOTALL)
+                    self.assertIsNotNone(match, resp)
+                    locals_id = int(match.group(1))
                 resp = self.get('/objects/%d' % locals_id, status=200)
                 self.assertTrue('dummy' in resp, resp)
                 self.assertTrue('id="%d' % id(dummy) in resp, resp)
