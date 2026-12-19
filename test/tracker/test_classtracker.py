@@ -141,6 +141,20 @@ class TrackObjectTestCase(unittest.TestCase):
         self.assertTrue('[K] foo' in namerefs, namerefs)
         self.assertTrue("[V] foo: 'foo'" in namerefs, namerefs)
 
+    def test_recurse_dynamic_attribute(self):
+        """Include attributes added after construction in tracker snapshots."""
+        foo = Foo()
+        foo.payload = list(range(1000))
+        self.tracker.track_object(foo, resolution_level=2)
+        self.tracker.create_snapshot()
+
+        sized = self.tracker.objects[id(foo)].snapshots[-1][1]
+        dref = sized.get('__dict__')
+        self.assertIsNotNone(dref)
+        self.assertGreater(dref.flat, 0)
+        payload = next(r for r in dref.refs if r.name.startswith('[V] payload:'))
+        self.assertGreater(payload.size, 1000)
+
 
 class SnapshotTestCase(unittest.TestCase):
 
