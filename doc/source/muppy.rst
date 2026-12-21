@@ -152,6 +152,35 @@ not the 4 integers used. Why is that? Because they existed already before they
 were used here, that is some other part in the Python interpreter code makes
 already use of them. Thus, they are not new.
 
+Memory retained by NumPy views
+------------------------------
+
+A small slice can keep a large array alive. On CPython, ``SummaryTracker``
+starts with objects tracked by the garbage collector and includes their
+direct referents. A NumPy array of numbers can be untracked, so the
+summary may include the view but miss the array it references through
+``base``.
+
+In this example, the view keeps a 1 MB buffer alive even though it
+exposes only ten bytes.
+
+.. code-block:: python
+
+    import numpy as np
+    from pympler import asizeof, tracker
+
+    tr = tracker.SummaryTracker()
+    view = np.arange(1_000_000, dtype=np.uint8)[:10]
+    tr.print_diff()
+
+    print(view.nbytes, view.base.nbytes)  # 10 1000000
+    print(asizeof.asized(view, detail=1).format())
+
+If the ``numpy.ndarray`` row shows only the size of the view object, look
+for the ``base`` entry in the output of ``asized()``. It includes the array
+that owns the buffer. Several views can share that array, so adding their
+individual sizes can count the same buffer more than once.
+
 The refbrowser module
 =====================
 
