@@ -173,13 +173,15 @@ exposes only ten bytes.
     view = np.arange(1_000_000, dtype=np.uint8)[:10]
     tr.print_diff()
 
-    print(view.nbytes, view.base.nbytes)  # 10 1000000
-    print(asizeof.asized(view, detail=1).format())
+    print(view.nbytes)       # 10
+    print(view.base.nbytes)  # 1000000
+    print(asizeof.asizeof(view.base))
 
-If the ``numpy.ndarray`` row shows only the size of the view object, look
-for the ``base`` entry in the output of ``asized()``. It includes the array
-that owns the buffer. Several views can share that array, so adding their
-individual sizes can count the same buffer more than once.
+If the ``numpy.ndarray`` row shows only the view, inspect ``view.base``
+directly. In this example it is the array that owns the buffer.
+Its ``nbytes`` counts the data bytes, while ``asizeof(view.base)`` also
+includes the array object's overhead. If several views share the same
+base array, count it only once.
 
 The refbrowser module
 =====================
