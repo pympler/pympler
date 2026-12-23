@@ -2132,7 +2132,7 @@ class Asizer(object):  # never sized, in cached_asizeof.py
             # A reference excluded by exclude_refs() must remain eligible
             # for sizing when it is later encountered as a root.
             if self._seen[i]:
-                self._seen.again(i)  # type: int
+                self._seen.again(i)
             if self._debugs:
                 self._printd(deep, i, type=_typeof(obj), **_attr)
             if sized:
@@ -2140,7 +2140,7 @@ class Asizer(object):  # never sized, in cached_asizeof.py
                 self.exclude_objs(s)
             return s  # zero
         else:  # deep == seen[i] == 0
-            self._seen.again(i)  # type: int
+            self._seen.again(i)
         try:
             k, rs = _objkey(obj), None
             if k in self._excl_d:
