@@ -201,6 +201,7 @@ from math import log
 from os import curdir, linesep as _NL, environ  # deleted below
 # from typing import Callable, Dict, List, Set, Union
 from warnings import warn
+from typing import Sequence
 
 __all__ = ()  # extended below
 __version__ = '26.09.01'  # 26.08.01, 25.07.28, 24.11.22, 23.11.15, 22.12.07, 22.06.30
@@ -244,7 +245,7 @@ def property_RO(method):  # XXX class
     return property(fget, ferr, ferr, method.__doc__)
 
 
-class _TPFLAGS(object):  # PYCHOK Some Py_TPFLAGS_... in typ.__flags__
+class _TPFlags(object):  # PYCHOK Some Py_TPFLAGS_... in typ.__flags__
     # <https://GitHub.com/python/cpython/blob/main/Include/internal/object.h>
 
     def __init__(self):
@@ -266,7 +267,7 @@ class _TPFLAGS(object):  # PYCHOK Some Py_TPFLAGS_... in typ.__flags__
         return bool(f & self.MANAGED_DICT) and \
                bool(f & self.INLINE_VALUES)
 
-_TPFLAGS = _TPFLAGS()  # PYCHOK singleton
+_TPFLAGS = _TPFlags()  # PYCHOK singleton
 
 
 class _Sizeof(object):  # PYCHOK sizes of needed C types
@@ -1911,7 +1912,7 @@ class Asized(object):  # never sized
         *tobj* -- the object or its type.
     '''
     # __slots__ = ('flat', 'name', 'refs', 'size', 'tobj')
-    refs = ()  # empty, _NamedRefs()
+    refs: 'Sequence[Asized]' = ()  # empty, _NamedRefs()
 
     def __init__(self, size, flat, refs=None, name=None, tobj=None):
         self.size = size  # total size
