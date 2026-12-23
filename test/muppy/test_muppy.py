@@ -222,6 +222,24 @@ class MuppyTest(unittest.TestCase):
         objects = [id(o) for o in muppy.get_objects()]
         self.assertTrue(id(untracked) in objects)
 
+    def test_nested_untracked_tuples(self):
+        """Test that nested untracked tuples are returned by get_objects."""
+        leaf = ''.join(['nested', '_tuple_', 'leaf'])
+        inner = tuple([leaf])
+        middle = tuple([inner])
+        outer = tuple([middle])
+        holder = [outer]
+        gc.collect()
+        self.assertTrue(gc.is_tracked(holder))
+        self.assertFalse(gc.is_tracked(outer))
+        self.assertFalse(gc.is_tracked(middle))
+        self.assertFalse(gc.is_tracked(inner))
+        object_ids = {id(o) for o in muppy.get_objects()}
+        self.assertIn(id(outer), object_ids)
+        self.assertIn(id(middle), object_ids)
+        self.assertIn(id(inner), object_ids)
+        self.assertIn(id(leaf), object_ids)
+
 
 def suite():
     suite = unittest.makeSuite(MuppyTest,'test')

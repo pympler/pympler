@@ -42,15 +42,18 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     tmp = [o for o in tmp if not ignore_object(o)]
 
     res = []
-    for o in tmp:
+    seen_untracked = set()  # type: Set[int]
+    worklist = list(tmp)
+    while worklist:
         # gc.get_objects returns only container objects, but we also want
-        # the objects referenced by them
-        refs = get_referents(o)
-        for ref in refs:
-            if not gc.is_tracked(ref):
-                # we already got the container objects, now we only add
-                # non-container objects
-                res.append(ref)
+        # the untracked objects (including nested tuples) referenced by them
+        for ref in gc.get_referents(worklist.pop()):
+            if not gc.is_tracked(ref) and not ignore_object(ref):
+                ref_id = id(ref)
+                if ref_id not in seen_untracked:
+                    seen_untracked.add(ref_id)
+                    res.append(ref)
+                    worklist.append(ref)
     res.extend(tmp)
     if remove_dups:
         res = _remove_duplicates(res)
