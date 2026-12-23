@@ -15,8 +15,8 @@ def _not_supported(why):
     sys.exit(1)
 
 
-if sys.hexversion < 0x3060000:
-    _not_supported('Pympler requires Python 3.6 or newer')
+if sys.hexversion < 0x3080000:
+    _not_supported('Pympler requires Python 3.8 or newer')
 
 import os
 from setuptools import Command
@@ -78,13 +78,14 @@ def run_setup(include_tests=0):
                        'Operating System :: OS Independent',
                        'Programming Language :: Python',
                        'Programming Language :: Python :: 3',
-                       'Programming Language :: Python :: 3.6',
-                       'Programming Language :: Python :: 3.7',
                        'Programming Language :: Python :: 3.8',
                        'Programming Language :: Python :: 3.9',
                        'Programming Language :: Python :: 3.10',
                        'Programming Language :: Python :: 3.11',
                        'Programming Language :: Python :: 3.12',
+                       'Programming Language :: Python :: 3.13',
+                       'Programming Language :: Python :: 3.14',
+                       'Programming Language :: Python :: 3.15',
                        'Topic :: Software Development :: Bug Tracking',
                        ],
           cmdclass={'try': PreinstallTestCommand,

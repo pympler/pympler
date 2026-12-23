@@ -9,7 +9,7 @@ from inspect import isframe, stack
 
 from sys import getsizeof
 
-from pympler.asizeof import _Py_TPFLAGS_HAVE_GC
+from pympler.asizeof import _TPFLAGS
 
 
 def ignore_object(obj: Any) -> bool:
@@ -250,7 +250,7 @@ def _get_usage(function: Callable, *args: Any) -> Optional[List]:
 
 def _is_containerobject(o: Any) -> bool:
     """Is the passed object a container object."""
-    return bool(getattr(type(o), '__flags__', 0) & _Py_TPFLAGS_HAVE_GC)
+    return bool(getattr(type(o), '__flags__', 0) & _TPFLAGS.HAVE_GC)
 
 
 def _remove_duplicates(objects: List[Any]) -> List[Any]:

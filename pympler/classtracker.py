@@ -131,6 +131,14 @@ class TrackedObject(object):
         objects.
         """
         obj = self.ref()
+        # Tracker snapshots expose the instance dictionary as a named node.
+        # On CPython 3.13+, materialize it so dynamically added attributes
+        # are included alongside statically declared instance attributes.
+        if obj is not None:
+            try:
+                vars(obj)
+            except TypeError:
+                pass  # Instances without a __dict__
         self.snapshots.append(
             (ts, sizer.asized(obj, detail=self._resolution_level))
         )
@@ -278,8 +286,7 @@ class ClassTracker(object):
         self.snapshots = []  # type: List[Snapshot]
 
         # Time series of instance count for each tracked class.
-        self.history = defaultdict(list) \
-            # type: Dict[str, List[Tuple[float, int]]]
+        self.history: Dict[str, List[Tuple[float, int]]] = defaultdict(list)
 
         # Keep objects alive by holding a strong reference.
         self._keepalive = []  # type: List[Any]

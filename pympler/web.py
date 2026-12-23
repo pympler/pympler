@@ -19,6 +19,7 @@ import sys
 import os
 import threading
 
+from gc import get_referents
 from inspect import getouterframes
 from json import dumps
 from shutil import rmtree
@@ -188,8 +189,12 @@ def get_obj_referents(oid):
     obj = get_obj(oid)
     if type(obj) is dict:
         named_objects = asizeof.named_refs(obj)
+    elif (type(obj).__name__ == 'FrameLocalsProxy' and
+          type(obj).__module__ == 'builtins'):
+        # Python 3.13+ (PEP 667): frame.f_locals is a FrameLocalsProxy.
+        named_objects = asizeof.named_refs(dict(obj))
     else:
-        refs = asizeof._getreferents(obj)
+        refs = get_referents(obj)
         named_objects = [(repr(type(x)), x) for x in refs]
     for name, o in named_objects:
         referents[name] = (get_ref(o), type(o).__name__,

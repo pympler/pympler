@@ -34,9 +34,10 @@ def _merge_asized(base: Asized, other: Asized, level: int = 0) -> None:
     if level > 0:
         base.name = _ref2key(base)
     # Add refs from other to base. Any new refs are appended.
-    base.refs = list(base.refs)  # we may need to append items
-    refs = {}
-    for ref in base.refs:
+    merged_refs = list(base.refs)  # we may need to append items
+    base.refs = merged_refs
+    refs: Dict[str, Asized] = {}
+    for ref in merged_refs:
         refs[_ref2key(ref)] = ref
     for ref in other.refs:
         key = _ref2key(ref)
@@ -44,8 +45,8 @@ def _merge_asized(base: Asized, other: Asized, level: int = 0) -> None:
             _merge_asized(refs[key], ref, level=level + 1)
         else:
             # Don't modify existing Asized instances => deepcopy
-            base.refs.append(deepcopy(ref))
-            base.refs[-1].name = key
+            merged_refs.append(deepcopy(ref))
+            merged_refs[-1].name = key
 
 
 def _merge_objects(tref: float, merged: Asized, obj: 'TrackedObject') -> None:
