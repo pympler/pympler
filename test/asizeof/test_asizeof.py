@@ -321,6 +321,18 @@ class FunctionTest(unittest.TestCase):
         self.assertTrue(cycle_size <= sum(sizes), (cycle_size, sum(sizes)))
 #       self.assertEqual(cycle_size, sum(sizes))
 
+    def test_asizesof_cyclic_materialized_dicts(self):
+        """A root reached through another root must still be sized."""
+        foo, bar = Foo(1), Foo(2)
+        foo.next = bar
+        bar.prev = foo
+        # Exercise the same traversal on versions with inline attributes.
+        vars(foo)
+        vars(bar)
+        sizes = asizeof.asizesof(foo, bar)
+        self.assertTrue(all(size > 0 for size in sizes), sizes)
+        self.assertLessEqual(asizeof.asizeof(foo), sum(sizes))
+
     def test_asizeof(self):
         '''Test asizeof.asizeof()
         '''
