@@ -2120,7 +2120,10 @@ class Asizer(object):  # never sized, in cached_asizeof.py
         elif deep or self._seen[i]:
             # skip obj seen before or
             # if ref of a given obj
-            self._seen.again(i)  # type: int
+            # A reference excluded by exclude_refs() must remain eligible
+            # for sizing when it is later encountered as a root.
+            if self._seen[i]:
+                self._seen.again(i)  # type: int
             if self._debugs:
                 self._printd(deep, i, type=_typeof(obj), **_attr)
             if sized:
