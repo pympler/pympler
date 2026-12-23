@@ -23,6 +23,7 @@ jobs:
     - name: Install system dependencies
       if: matrix.os == 'ubuntu-24.04'
       run: |
+        sudo apt-get update
         sudo apt-get install -y graphviz idle python3-matplotlib
     - name: Install dependencies
       shell: bash
