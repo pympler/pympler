@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## Unreleased
 
+### Added
+
+- Python 3.13, 3.14, 3.15 support
+
+### Changed
+
+- Update asizeof to 26.09.01
+- Update bottle.py to 0.13.5
+
 ## 1.1 - 2024-06-28
 
 ### Added

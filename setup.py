@@ -84,6 +84,8 @@ def run_setup(include_tests=0):
                        'Programming Language :: Python :: 3.11',
                        'Programming Language :: Python :: 3.12',
                        'Programming Language :: Python :: 3.13',
+                       'Programming Language :: Python :: 3.14',
+                       'Programming Language :: Python :: 3.15',
                        'Topic :: Software Development :: Bug Tracking',
                        ],
           cmdclass={'try': PreinstallTestCommand,
