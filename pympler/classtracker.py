@@ -286,8 +286,7 @@ class ClassTracker(object):
         self.snapshots = []  # type: List[Snapshot]
 
         # Time series of instance count for each tracked class.
-        self.history = defaultdict(list) \
-            # type: Dict[str, List[Tuple[float, int]]]
+        self.history: Dict[str, List[Tuple[float, int]]] = defaultdict(list)
 
         # Keep objects alive by holding a strong reference.
         self._keepalive = []  # type: List[Any]
