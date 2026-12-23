@@ -430,6 +430,20 @@ class FunctionTest(unittest.TestCase):
         # /mrJean1 2018-07-05
         # self.assertTrue(('tdata',) in refs, refs)  # slots
 
+    def test_dynamic_slots_lookup(self):
+        """Dynamic instance attributes must not be treated as slots."""
+        from unittest.mock import sentinel
+
+        self.assertGreater(asizeof.asizeof(sentinel), 0)
+        list(asizeof.refs(sentinel))
+
+        class SingleSlot:
+            __slots__ = 'value'
+
+        obj = SingleSlot()
+        obj.value = 42
+        self.assertIn(('value', 42), list(asizeof.refs(obj, named=True)))
+
     def test_exclude_types(self):
         '''Test Asizer.exclude_types().
         '''

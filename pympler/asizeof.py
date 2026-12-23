@@ -511,7 +511,16 @@ def _dir2(obj, pref=_NN, excl=(), slots=None, itor=_NN):
     if slots:  # either __slots__ or ...
         # yield the closest parent __slots__ attributes
         # (from a list, tuple, or dict) with the values
-        for a in (getattr(obj, '__slots__', None) or ()):
+        # Slot declarations belong to the type. Instance lookup can invoke
+        # __getattr__ and fabricate a non-iterable value (e.g. mock.sentinel).
+        names = getattr(_typeof(obj), '__slots__', None) or ()
+        if isinstance(names, str):
+            names = (names,)
+        try:
+            names = iter(names)
+        except TypeError:
+            names = ()
+        for a in names:
             try:
                 yield a, getattr(obj, a)
             except AttributeError:  # DUNDER?
