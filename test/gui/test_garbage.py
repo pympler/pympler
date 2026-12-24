@@ -8,7 +8,7 @@ import unittest
 from io import StringIO
 
 from pympler.garbagegraph import GarbageGraph, start_debug_garbage, end_debug_garbage
-from pympler.refgraph import _Edge
+from pympler.refgraph import ReferenceGraph, _Edge
 
 
 class Foo:
@@ -129,6 +129,21 @@ class GarbageTestCase(unittest.TestCase):
         self.assertTrue(_Edge(idfd, idbar, 'next') in fbg.edges, fbg.edges)
         self.assertTrue(_Edge(idbar, idbd, '__dict__') in fbg.edges, fbg.edges)
         self.assertTrue(_Edge(idbd, idfoo, 'prev') in fbg.edges, fbg.edges)
+
+    def test_split_connected(self):
+        """Test that connected objects end up in one subgraph.
+        """
+        a, b, c, d = [], [], [], []
+        a.append(c)
+        c.append(d)
+        d.append(b)
+
+        graph = ReferenceGraph([a, b, d, c])
+        subs = list(graph.split())
+        self.assertEqual([len(s.metadata) for s in subs], [4])
+        self.assertEqual(len(subs[0].edges), 3)
+        # Splitting the same graph again yields the same result
+        self.assertEqual([len(s.metadata) for s in graph.split()], [4])
 
     def test_prune(self):
         """Test pruning of reference graph.

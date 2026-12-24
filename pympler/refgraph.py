@@ -170,22 +170,30 @@ class ReferenceGraph(object):
         individual indices.
         """
         g = {}
+        neighbors = {}
         for x in self.metadata:
             g[x.id] = x
+            neighbors[x.id] = set()
+        for e in self.edges:
+            neighbors[e.src].add(e.dst)
+            neighbors[e.dst].add(e.src)
 
         idx = 0
+        groups = {}
         for x in self.metadata:
-            if not hasattr(x, 'group'):
-                x.group = idx
-                idx += 1
-            neighbors = set()
-            for e in self.edges:
-                if e.src == x.id:
-                    neighbors.add(e.dst)
-                if e.dst == x.id:
-                    neighbors.add(e.src)
-            for nb in neighbors:
-                g[nb].group = min(x.group, getattr(g[nb], 'group', idx))
+            if x.id in groups:
+                continue
+            groups[x.id] = idx
+            todo = [x.id]
+            while todo:
+                for nb in neighbors[todo.pop()]:
+                    if nb not in groups:
+                        groups[nb] = idx
+                        todo.append(nb)
+            idx += 1
+
+        for x in self.metadata:
+            x.group = groups[x.id]
 
         # Assign the edges to the respective groups. Both "ends" of the edge
         # should share the same group so just use the first object's group.
