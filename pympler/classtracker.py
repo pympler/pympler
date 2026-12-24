@@ -34,11 +34,12 @@ class _ClassObserver(object):
     Stores options for tracked classes.
     The observer also keeps the original constructor of the observed class.
     """
-    __slots__ = ('init', 'name', 'detail', 'keep', 'trace')
+    __slots__ = ('init', 'name', 'detail', 'keep', 'trace', 'own_init')
 
     def __init__(self, init: Callable, name: str, detail: int, keep: bool,
-                 trace: bool):
+                 trace: bool, own_init: bool):
         self.init = init
+        self.own_init = own_init
         self.name = name
         self.detail = detail
         self.keep = keep
@@ -344,7 +345,8 @@ class ClassTracker(object):
                                   name,
                                   resolution_level,
                                   keep,
-                                  trace)
+                                  trace,
+                                  '__init__' in cls.__dict__)
         self._observers[cls] = observer
 
         def new_constructor(*args: Any, **kwargs: Any) -> None:
@@ -369,7 +371,11 @@ class ClassTracker(object):
         """
         Restore the original constructor, lose track of class.
         """
-        cls.__init__ = self._observers[cls].init  # type: ignore
+        observer = self._observers[cls]
+        if observer.own_init:
+            cls.__init__ = observer.init  # type: ignore
+        elif '__init__' in cls.__dict__:
+            del cls.__init__  # type: ignore
         del self._observers[cls]
 
     def track_change(self, instance: Any, resolution_level: int = 0) -> None:
