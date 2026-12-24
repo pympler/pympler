@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Fixed
 
 - Format negative summary size differences using the same units as positive sizes.
+- Sort `Stats` by the size in the largest snapshot for `tsize`.
 
 ## 1.1 - 2024-06-28
 

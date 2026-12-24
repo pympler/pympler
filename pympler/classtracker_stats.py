@@ -156,6 +156,7 @@ class Stats(object):
             for snapshot in self.snapshots:
                 if snapshot.tracked_total > maxsize:
                     tmax = snapshot.timestamp
+                    maxsize = snapshot.tracked_total
             for key in list(self.index.keys()):
                 for tobj in self.index[key]:
                     tobj.classname = key  # type: ignore

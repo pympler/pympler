@@ -7,6 +7,7 @@ import unittest
 from io import StringIO, BytesIO
 from shutil import rmtree
 from tempfile import mkdtemp, mkstemp
+from time import sleep
 
 from pympler.classtracker import ClassTracker
 from pympler.classtracker_stats import ConsoleStats, HtmlStats, Stats
@@ -124,6 +125,21 @@ class LogTestCase(unittest.TestCase):
         self.assertRaises(ValueError, stats.sort_stats, 'name', 42, 'classn')
         stats.sort_stats('classname')
 
+
+    def test_sort_stats_tsize(self):
+        """Test that 'tsize' refers to the largest snapshot.
+        """
+        foo = Foo()
+        foo.data = 'x' * 100000
+        self.tracker.track_object(foo)
+        self.tracker.create_snapshot()
+        largest = self.tracker.snapshots[0].tracked_total
+        del foo.data
+        sleep(0.05)  # distinct timestamps with coarse clocks
+        self.tracker.create_snapshot()
+
+        stats = self.tracker.stats.sort_stats('tsize')
+        self.assertEqual(stats.sorted[0].tsize, largest)
 
     def test_dump_load_with_filename(self):
         """Test serialization with filename.
