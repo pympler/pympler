@@ -405,6 +405,26 @@ class TrackClassTestCase(unittest.TestCase):
 
         self.assertRaises(KeyError, self.tracker.detach_class, Foo)
 
+    def test_detach_inherited_constructor(self):
+        """Test detaching a class which inherits a tracked constructor.
+        """
+        class Base(object):
+            def __init__(self):
+                pass
+
+        class Derived(Base):
+            pass
+
+        constructor = Base.__init__
+        self.tracker.track_class(Base, name='Base')
+        self.tracker.track_class(Derived, name='Derived')
+        self.tracker.detach_all_classes()
+
+        self.assertEqual(Base.__init__, constructor)
+        self.assertNotIn('__init__', Derived.__dict__)
+        obj = Derived()
+        self.assertNotIn(id(obj), self.tracker.objects)
+
     def test_change_name(self):
         """Test modifying name.
         """

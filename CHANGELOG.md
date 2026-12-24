@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Fixed
 
 - Format negative summary size differences using the same units as positive sizes.
+- Remove the injected constructor when a tracked subclass without its own
+  `__init__` is detached.
 
 ## 1.1 - 2024-06-28
 
