@@ -7,6 +7,7 @@ the wrong value for a different measure (e.g. resident in physical memory vs
 virtual memory size).
 """
 
+import io
 import sys
 import unittest
 
@@ -107,6 +108,82 @@ class ProcessMemoryTests(unittest.TestCase):
         self.assertTrue(procinfo.available)
         self.assertEqual(procinfo.vsz, 8155136)
         self.assertEqual(procinfo.data_segment, 2048)
+
+    def test_proc_comm_with_spaces_and_parentheses(self):
+        '''Test parsing /proc/self/stat when comm contains spaces or parens.'''
+        cases = [
+            ('my python app', 7, 8155136, 221),
+            ('worker (pool 1)', 13, 16384000, 512),
+        ]
+        for comm, majflt, vsize, rss_pages in cases:
+            with self.subTest(comm=comm):
+                stat_data = (
+                    '22411 (%s) R 22301 22411 22301 34818 22411 4194304 '
+                    '82 0 %d 0 0 0 0 0 20 0 1 0 709170 %d %d '
+                    '18446744073709551615 0'
+                ) % (comm, majflt, vsize, rss_pages)
+                mock_stat = mock.mock_open(read_data=stat_data)
+                mock_status = mock.mock_open(read_data='VmData:    2 kB\n')
+                with mock.patch('builtins.open') as mock_file:
+                    mock_file.side_effect = [
+                        mock_stat.return_value, mock_status.return_value
+                    ]
+                    procinfo = process._ProcessMemoryInfoProc()
+                self.assertTrue(procinfo.available)
+                self.assertEqual(procinfo.pagefaults, majflt)
+                self.assertEqual(procinfo.vsz, vsize)
+                self.assertEqual(procinfo.rss, rss_pages * procinfo.pagesize)
+
+    def test_proc_update_replaces_os_specific(self):
+        '''Test repeated update() calls do not duplicate os_specific entries.'''
+        stat_data = (
+            '22411 (cat) R 22301 22411 22301 34818 22411 4194304 '
+            '82 0 0 0 0 0 0 0 20 0 1 0 709170 8155136 221 0'
+        )
+        stat1 = mock.mock_open(read_data=stat_data)
+        status1 = mock.mock_open(read_data='VmData:    2 kB\nVmRSS:    4 kB\n')
+        stat2 = mock.mock_open(read_data=stat_data)
+        status2 = mock.mock_open(read_data='VmData:    8 kB\nVmRSS:   16 kB\n')
+        with mock.patch('builtins.open') as mock_file:
+            mock_file.side_effect = [
+                stat1.return_value, status1.return_value,
+                stat2.return_value, status2.return_value,
+            ]
+            procinfo = process._ProcessMemoryInfoProc()
+            self.assertEqual(len(procinfo.os_specific), 2)
+            self.assertTrue(procinfo.update())
+        self.assertEqual(len(procinfo.os_specific), 2)
+        self.assertEqual(procinfo.data_segment, 8192)
+        self.assertEqual(
+            [k for k, _ in procinfo.os_specific],
+            ['Size of data segment', 'Resident set size'],
+        )
+        self.assertIn('8.00 KB', procinfo.os_specific[0][1])
+        self.assertIn('16.00 KB', procinfo.os_specific[1][1])
+
+    def test_proc_closes_stat_when_status_open_fails(self):
+        '''Test /proc/self/stat is closed if opening /proc/self/status fails.'''
+        stat_stream = io.StringIO('')
+        with mock.patch('builtins.open') as mock_file:
+            mock_file.side_effect = [stat_stream, OSError('denied')]
+            procinfo = process._ProcessMemoryInfoProc()
+        self.assertFalse(procinfo.available)
+        self.assertTrue(stat_stream.closed)
+
+    def test_proc_malformed_stat_returns_false(self):
+        '''Test malformed or truncated /proc/self/stat returns False.'''
+        cases = [
+            ('missing_paren', '22411 cat R 1 2 3'),
+            ('truncated_21_fields', '22411 (cat) R ' + ' '.join(['0'] * 20)),
+        ]
+        for label, stat_data in cases:
+            with self.subTest(case=label):
+                with mock.patch('builtins.open') as mock_file:
+                    mock_file.side_effect = [
+                        io.StringIO(stat_data), io.StringIO('')
+                    ]
+                    procinfo = process._ProcessMemoryInfoProc()
+                self.assertFalse(procinfo.available)
 
 
 if __name__ == "__main__":
