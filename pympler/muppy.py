@@ -27,8 +27,8 @@ def _get_frame_locals(frame: Any) -> List[Any]:
         return gc.get_referents(frame)
     f_locals = frame.f_locals
     values = list(f_locals.values())
-    if (sys.version_info < (3, 13) and frame.f_code.co_flags & CO_OPTIMIZED
-            and sys.getrefcount(f_locals) == 3):
+    if (sys.version_info < (3, 13) and frame.f_code.co_flags & CO_OPTIMIZED and
+            sys.getrefcount(f_locals) == 3):
         # Drop the dict cached on the frame, it would keep deleted locals
         # alive. Not done if somebody else holds it, e.g. from locals().
         f_locals.clear()
