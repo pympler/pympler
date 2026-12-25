@@ -2,6 +2,7 @@ import doctest
 import random
 import unittest
 import gc
+import weakref
 from sys import getsizeof
 
 import pympler.muppy
@@ -216,6 +217,43 @@ class MuppyTest(unittest.TestCase):
         self.assertFalse(gc.is_tracked(untracked))
         objects = [id(o) for o in muppy.get_objects()]
         self.assertTrue(id(untracked) in objects)
+
+    def test_frame_locals(self):
+        """Test that objects only referenced by frame locals are detected.
+        """
+        def generator():
+            suspended = bytearray(1)
+            yield id(suspended)
+
+        def check(ids):
+            for include_frames in (False, True):
+                objects = muppy.get_objects(include_frames=include_frames)
+                found = set(id(o) for o in objects)
+                del objects
+                for i in ids:
+                    self.assertIn(i, found)
+
+        local = bytearray(1)
+        gen = generator()
+        # `local` is a local of an outer frame when get_objects is called
+        check([id(local), next(gen)])
+
+    def test_frame_locals_not_retained(self):
+        """Test that get_objects does not keep deleted locals alive and does
+        not modify the dictionary returned by locals().
+        """
+        class Local(object):
+            pass
+
+        obj = Local()
+        ref = weakref.ref(obj)
+        muppy.get_objects()
+        del obj
+        self.assertIsNone(ref())
+
+        namespace = locals()
+        muppy.get_objects()
+        self.assertIn('ref', namespace)
 
 
 def suite():

@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Fixed
 
 - Format negative summary size differences using the same units as positive sizes.
+- Include objects only referenced by local variables of frames in
+  `muppy.get_objects` (#109).
 
 ## 1.1 - 2024-06-28
 
