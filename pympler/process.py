@@ -127,41 +127,50 @@ class _ProcessMemoryInfoProc(_ProcessMemoryInfo):
         This should work for Linux.
         """
         try:
-            stat = open('/proc/self/stat')
-            status = open('/proc/self/status')
+            with open('/proc/self/stat') as stat:
+                stat_data = stat.read()
+            with open('/proc/self/status') as status:
+                status_lines = status.readlines()
         except IOError:  # pragma: no cover
             return False
-        else:
-            stats = stat.read().split()
-            self.vsz = int(stats[22])
-            self.rss = int(stats[23]) * self.pagesize
-            self.pagefaults = int(stats[11])
 
-            for entry in status.readlines():
-                try:
-                    key, value = entry.split(':', 1)
-                except ValueError:
-                    continue
-                value = value.strip()
+        # The comm field is wrapped in parentheses and may contain spaces or
+        # parentheses; fields following the last ')' start at field 3 (state).
+        _, sep, after_comm = stat_data.rpartition(')')
+        if not sep:
+            return False
+        stats = after_comm.split()
+        if len(stats) <= 21:
+            return False
+        self.vsz = int(stats[20])
+        self.rss = int(stats[21]) * self.pagesize
+        self.pagefaults = int(stats[9])
 
-                def size_in_bytes(x: str) -> int:
-                    return int(x.split()[0]) * 1024
+        def size_in_bytes(x: str) -> int:
+            return int(x.split()[0]) * 1024
 
-                if key == 'VmData':
-                    self.data_segment = size_in_bytes(value)
-                elif key == 'VmExe':
-                    self.code_segment = size_in_bytes(value)
-                elif key == 'VmLib':
-                    self.shared_segment = size_in_bytes(value)
-                elif key == 'VmStk':
-                    self.stack_segment = size_in_bytes(value)
-                key = self.key_map.get(key, '')
-                if key:
-                    self.os_specific.append((key, pp(size_in_bytes(value))))
+        os_specific = []  # type: List[Tuple[str, str]]
+        for entry in status_lines:
+            try:
+                key, value = entry.split(':', 1)
+            except ValueError:
+                continue
+            value = value.strip()
 
-            stat.close()
-            status.close()
-            return True
+            if key == 'VmData':
+                self.data_segment = size_in_bytes(value)
+            elif key == 'VmExe':
+                self.code_segment = size_in_bytes(value)
+            elif key == 'VmLib':
+                self.shared_segment = size_in_bytes(value)
+            elif key == 'VmStk':
+                self.stack_segment = size_in_bytes(value)
+            key = self.key_map.get(key, '')
+            if key:
+                os_specific.append((key, pp(size_in_bytes(value))))
+
+        self.os_specific = os_specific
+        return True
 
 
 try:
