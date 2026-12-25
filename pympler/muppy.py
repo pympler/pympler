@@ -1,11 +1,12 @@
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import gc
+import sys
 
 from pympler import summary
 from pympler.util import compat
 
-from inspect import isframe, stack
+from inspect import CO_OPTIMIZED, isframe, stack
 
 from sys import getsizeof
 
@@ -19,6 +20,33 @@ def ignore_object(obj: Any) -> bool:
         return True
 
 
+def _get_frame_locals(frame: Any) -> List[Any]:
+    """Return the values of the local variables of a running frame."""
+    if sys.version_info < (3, 11):
+        # reading f_locals would cache a dict of the locals on the frame
+        return gc.get_referents(frame)
+    f_locals = frame.f_locals
+    values = list(f_locals.values())
+    if (sys.version_info < (3, 13) and frame.f_code.co_flags & CO_OPTIMIZED
+            and sys.getrefcount(f_locals) == 3):
+        # Drop the dict cached on the frame, it would keep deleted locals
+        # alive. Not done if somebody else holds it, e.g. from locals().
+        f_locals.clear()
+    return values
+
+
+def _get_stack_referents(frame: Any) -> List[Any]:
+    """Return the objects referenced by the locals of `frame` and its callers.
+
+    gc.get_objects does not report running frames.
+    """
+    res = []  # type: List[Any]
+    while frame is not None:
+        res.extend(_get_frame_locals(frame))
+        frame = frame.f_back
+    return res
+
+
 def get_objects(remove_dups: bool = True, include_frames: bool = False
                 ) -> List[Any]:
     """Return a list of all known objects excluding frame objects.
@@ -28,6 +56,10 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     the caller of get_objects) is ignored. This will not prevent creating
     reference cycles if the object list is passed up the call-stack. Therefore,
     frame objects are not included by default.
+
+    Objects referenced by local variables are not frame objects and are
+    therefore always included, for the calling thread's stack and suspended
+    generators. Locals of running frames in other threads are not inspected.
 
     Note that the returned list holds strong references to all returned
     objects. When calling `get_objects` repeatedly in a loop, keeping the
@@ -46,9 +78,10 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     # will be included in the list. Furthermore, ignore frame objects to
     # prevent reference cycles.
     tmp = gc.get_objects()
-    tmp = [o for o in tmp if not ignore_object(o)]
 
-    res = []
+    res = [o for o in _get_stack_referents(sys._getframe(1))
+           if not gc.is_tracked(o)]
+    # frame objects are walked too, e.g. those of suspended generators
     for o in tmp:
         # gc.get_objects returns only container objects, but we also want
         # the objects referenced by them
@@ -58,7 +91,7 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
                 # we already got the container objects, now we only add
                 # non-container objects
                 res.append(ref)
-    res.extend(tmp)
+    res.extend(o for o in tmp if not ignore_object(o))
     if remove_dups:
         res = _remove_duplicates(res)
 
