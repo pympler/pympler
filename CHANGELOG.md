@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Speed up `muppy.get_diff` by comparing object identities in sets.
 - Update asizeof to 26.09.01
 - Update bottle.py to 0.13.5
 

@@ -44,6 +44,26 @@ class MuppyTest(unittest.TestCase):
         expected = {'+': [o6], '-': []}
         self.assertEqual(muppy.get_diff(list1, list4), expected)
 
+    def test_diff_uses_identity(self):
+        """Preserve order and repeats even for equal, unhashable objects."""
+        shared, first, second, added = [], [], [], []
+        diff = muppy.get_diff([shared, first, second, first],
+                              [added, shared, shared, added])
+        self.assertEqual(list(map(id, diff['+'])), [id(added), id(added)])
+        self.assertEqual(list(map(id, diff['-'])),
+                         [id(first), id(second), id(first)])
+
+    def test_diff_unhashable_type(self):
+        class Meta(type):
+            __hash__ = None
+
+        class Item(metaclass=Meta):
+            pass
+
+        old, shared, new = Item(), Item(), Item()
+        self.assertEqual(muppy.get_diff([old, shared], [shared, new]),
+                         {'+': [new], '-': [old]})
+
     def test_filter_by_type(self):
         """Test that only elements of a certain type are included,
         no elements are removed which belong to this type and
