@@ -3,7 +3,6 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import gc
 
 from pympler import summary
-from pympler.util import compat
 
 from inspect import isframe, stack
 
@@ -87,40 +86,12 @@ def get_diff(left: List[Any], right: List[Any]) -> Dict[str, List[Any]]:
     items listed in '-' exist only in the left list.
 
     """
-    res = {'+': [], '-': []}  # type: Dict[str, List[Any]]
+    def difference(objects: List[Any], other: List[Any]) -> List[Any]:
+        # Both lists keep their objects alive, so ids cannot be reused here.
+        other_ids = set(map(id, other))
+        return [obj for obj in objects if id(obj) not in other_ids]
 
-    def partition(objects: List[Any]) -> Dict[type, List[Any]]:
-        """Partition the passed object list."""
-        res = {}  # type: Dict[type, List[Any]]
-        for o in objects:
-            t = type(o)
-            if type(o) not in res:
-                res[t] = []
-            res[t].append(o)
-        return res
-
-    def get_not_included(foo: List[Any], bar: Dict[type, List[Any]]
-                         ) -> List[Any]:
-        """Compare objects from foo with objects defined in the values of
-        bar (set of partitions).
-        Returns a list of all objects included in list, but not dict values.
-        """
-        res = []  # type: List[Any]
-        for o in foo:
-            if not compat.object_in_list(type(o), bar):
-                res.append(o)
-            elif not compat.object_in_list(o, bar[type(o)]):
-                res.append(o)
-        return res
-
-    # Create partitions of both lists. This will reduce the time required for
-    # the comparison
-    left_objects = partition(left)
-    right_objects = partition(right)
-    # and then do the diff
-    res['+'] = get_not_included(right, left_objects)
-    res['-'] = get_not_included(left, right_objects)
-    return res
+    return {'+': difference(right, left), '-': difference(left, right)}
 
 
 def sort(objects: List[Any]) -> List[Any]:
