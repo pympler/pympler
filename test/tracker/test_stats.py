@@ -313,6 +313,51 @@ class LogTestCase(unittest.TestCase):
         finally:
             rmtree(target)
 
+    def test_charts_above_threshold(self):
+        """Test graphic charts when tracked classes exceed 3% of total."""
+        self.tracker.track_class(Foo, name='Foo', resolution_level=2)
+        self.tracker.track_class(Bar, name='Bar', resolution_level=2)
+        self.tracker.track_class(FooNew, name='FooNew', resolution_level=2)
+
+        f1 = Foo()
+        f1.a = list(range(1000))
+        self.tracker.create_snapshot('Snap 1')
+
+        b1 = Bar()
+        b1.a = list(range(1000))
+        fn1 = FooNew()
+        self.tracker.create_snapshot('Snap 2')
+
+        for fp in self.tracker.snapshots:
+            fp.system_total.available = False
+
+        from pympler import charts
+        target = mkdtemp(prefix='pympler_test')
+        try:
+            timespace = os.path.join(target, 'timespace.png')
+            charts.tracker_timespace(timespace, self.tracker.stats)
+
+            html_out = os.path.join(target, 'footest.html')
+            stats = HtmlStats(tracker=self.tracker)
+            stats.create_html(html_out)
+
+            self.assertTrue(os.path.isfile(html_out))
+            try:
+                import matplotlib  # noqa: F401
+            except ImportError:
+                pass
+            else:
+                for path in (
+                    timespace,
+                    os.path.join(target, 'footest_files', 'timespace.png'),
+                    os.path.join(target, 'footest_files', 'fp0.png'),
+                    os.path.join(target, 'footest_files', 'fp1.png'),
+                ):
+                    self.assertTrue(os.path.isfile(path), path)
+                    self.assertTrue(os.path.getsize(path) > 0, path)
+        finally:
+            rmtree(target)
+
 
 if __name__ == "__main__":
     suite = unittest.TestSuite()

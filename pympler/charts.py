@@ -22,19 +22,18 @@ try:
             stats.annotate_snapshot(snapshot)
 
         timestamps = [fp.timestamp for fp in stats.snapshots]
-        offsets = [0] * len(stats.snapshots)
+        offsets = [0.0] * len(stats.snapshots)
         poly_labels = []
         polys = []
         for clsname in classlist:
             pct = [fp.classes[clsname]['pct'] for fp in stats.snapshots
                    if fp.classes and clsname in fp.classes]
-            if max(pct) > 3.0:
+            if pct and max(pct) > 3.0:
                 sizes = [fp.classes[clsname]['sum'] for fp in stats.snapshots
                          if fp.classes and clsname in fp.classes]
                 sizes = [float(x) / (1024 * 1024) for x in sizes]
                 sizes = [offset + size for offset, size in zip(offsets, sizes)]
-                poly = matplotlib.mlab.poly_between(timestamps, offsets, sizes)
-                polys.append((poly, {'label': clsname}))
+                polys.append((timestamps, offsets, sizes, clsname))
                 poly_labels.append(clsname)
                 offsets = sizes
 
@@ -52,8 +51,8 @@ try:
                    for x in stats.snapshots]
         axis.plot(timestamps, tracked, 'b--', label='Tracked total')
 
-        for (args, kwds) in polys:
-            axis.fill(*args, **kwds)
+        for (x, y1, y2, label) in polys:
+            axis.fill_between(x, y1, y2, label=label)
         axis.legend(loc=2)  # TODO fill legend
         fig.savefig(filename)
 
