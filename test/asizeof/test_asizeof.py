@@ -1,3 +1,4 @@
+
 import gc
 import os
 import sys
@@ -8,7 +9,7 @@ import pympler.asizeof as asizeof
 
 from inspect import stack
 
-__version__ ='26.09.01'
+__version__ ='26.12.26'
 
 
 class Foo(object):
@@ -232,8 +233,13 @@ class TypesTest(unittest.TestCase):
             pass
         else:
             x = arange(1000)
-            size = asizeof.asizeof(x)
-            self.assertTrue(size > 1000, size)
+            sx = asizeof.asizeof(x)
+            self.assertTrue(sx > 1000, sx)
+            v = x[:]
+            sv = asizeof.asizeof(v)
+            self.assertTrue(sv, sx)
+            sv -= asizeof.asizeof(v.base)
+            self.assertTrue(sv >= 0, sv)
 
 
 class FunctionTest(unittest.TestCase):
@@ -773,4 +779,3 @@ if __name__ == '__main__':
   ##suite.addTest(doctest.DocTestSuite())
   ##suite.debug()
   ##unittest.TextTestRunner(verbosity=1).run(suite)
-
