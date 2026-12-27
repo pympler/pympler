@@ -43,14 +43,14 @@ sizes of Python objects (for Python 3.6 or later).
    in bytes defined as the *basic size* plus the *item size* times
    the *length* of the given object.
 
-   Function **leng** returns the *length* of an object, like standard
-   function ``len`` but extended for several types.  E.g. the **leng**
+   Function **alen** returns the *length* of an object, like standard
+   function ``len`` but extended for several types.  E.g. the **alen**
    of a multi-precision int (formerly long) is the number of ``digits``
    [#digit]_.  The length of most *mutable* sequence objects includes
-   an estimate of the over-allocation and therefore, the **leng** value
+   an estimate of the over-allocation and therefore, the **alen** value
    may differ from the standard ``len`` result.  For objects like
    ``array.array``, ``numpy.array``, ``numpy.ndarray``, etc. function
-   **leng** returns the proper number of items.
+   **alen** returns the proper number of items.
 
    Function **refs** returns (a generator for) the referents [#refs]_
    of the given object.
@@ -172,7 +172,7 @@ sizes of Python objects (for Python 3.6 or later).
 
 .. [#digit] The C ``sizeof(digit)`` in bytes can be obtained from the
      ``int.__itemsize__``  attribute or since Python 3.1+  also from
-     attribute ``sys.int_info.sizeof_digit``.  Function **leng**
+     attribute ``sys.int_info.sizeof_digit``.  Function **alen**
      determines the number of ``digits`` of a multi-precision int.
 
 .. [#bi] All ``type``s and ``class``es in modules named in private set
@@ -199,12 +199,11 @@ from inspect import (isbuiltin, isclass, iscode, isframe,
                      isfunction, ismethod, ismodule)  # stack
 from math import log
 from os import curdir, linesep as _NL, environ  # deleted below
-# from typing import Callable, Dict, List, Set, Union
+from typing import Sequence  # Callable, Dict, List, Set, Union
 from warnings import warn
-from typing import Sequence
 
 __all__ = ()  # extended below
-__version__ = '26.09.01'  # 26.08.01, 25.07.28, 24.11.22, 23.11.15, 22.12.07, 22.06.30
+__version__ = '26.12.26'  # 26.09.01, 26.08.01, 25.07.28, 24.11.22, 23.11.15, 22.12.07, 22.06.30
 
 _Bools     = (True, False)
 _NN        =  \
@@ -245,29 +244,28 @@ def property_RO(method):  # XXX class
     return property(fget, ferr, ferr, method.__doc__)
 
 
-class _TPFlags(object):  # PYCHOK Some Py_TPFLAGS_... in typ.__flags__
+class _TPFLAGS(object):  # PYCHOK Some Py_TPFLAGS_... in typ.__flags__
     # <https://GitHub.com/python/cpython/blob/main/Include/internal/object.h>
 
-    def __init__(self):
-        self.INLINE_VALUES = 1 <<  2  # Py_TPFLAGS_INLINE_VALUES
-        self.MANAGED_DICT  = 1 <<  4  # Py_TPFLAGS_MANAGED_DICT
-        self.HEAPTYPE      = 1 <<  9  # Py_TPFLAGS_HEAPTYPE
-        self.HAVE_GC       = 1 << 14  # Py_TPFLAGS_HAVE_GC
+    INLINE_VALUES = 1 <<  2  # Py_TPFLAGS_INLINE_VALUES
+    MANAGED_DICT  = 1 <<  4  # Py_TPFLAGS_MANAGED_DICT
+    HEAPTYPE      = 1 <<  9  # Py_TPFLAGS_HEAPTYPE
+    HAVE_GC       = 1 << 14  # Py_TPFLAGS_HAVE_GC
 
-    def inlined(self, typ):
+    @staticmethod
+    def inlined(typ):
         '''Does a type have *inline values*?
         '''
-        f = getattr(typ, '__flags__', 0)
-        return bool(f & self.INLINE_VALUES)
+        f = _flagsof(typ)
+        return bool(f & _TPFLAGS.INLINE_VALUES)
 
-    def managed(self, typ):
+    @staticmethod
+    def managed(typ):
         '''Does a type have a *managed dict*?
         '''
-        f = getattr(typ, '__flags__', 0)
-        return bool(f & self.MANAGED_DICT) and \
-               bool(f & self.INLINE_VALUES)
-
-_TPFLAGS = _TPFlags()  # PYCHOK singleton
+        F = (_TPFLAGS.MANAGED_DICT |
+             _TPFLAGS.INLINE_VALUES)
+        return (_flagsof(typ) & F) == F
 
 
 class _Sizeof(object):  # PYCHOK sizes of needed C types
@@ -471,6 +469,18 @@ def _values(obj):  # dict only
 
 # Private functions
 
+def _alenstr(obj):
+    '''Object's *alen* as a string.
+    '''
+    n = alen(obj)
+    if n is None:  # no len
+        r = _NN
+    else:
+        x = '!' if n > _len(obj) else _NN  # extended
+        r = ' %s %d%s' % (_nameof(alen), n, x)
+    return r
+
+
 def _basicsize(typ, base=0, heap=False, obj=None):
     '''Get non-zero basicsize of type,
        including the header sizes.
@@ -478,11 +488,11 @@ def _basicsize(typ, base=0, heap=False, obj=None):
     s = max(getattr(typ, '__basicsize__', 0), base)
     # include gc header size
     if typ != _Type_type:
-        f = getattr(typ, '__flags__', 0) & _TPFLAGS.HAVE_GC
+        f = _flagsof(typ) & _TPFLAGS.HAVE_GC
     elif heap:  # type, allocated on heap
-        f = True
+        f =  True
     else:  # None has no __flags__ attr
-        f = getattr(obj, '__flags__', 0) & _TPFLAGS.HEAPTYPE
+        f = _flagsof(obj) & _TPFLAGS.HEAPTYPE
     if f:
         s += _sizeof.CPyGC_Head
     # include reference counter
@@ -505,22 +515,13 @@ def _derive_typedef(typ):
 def _dir2(obj, pref=_NN, excl=(), slots=None, itor=_NN):
     '''Return an attribute (name, object) 2-tuple for certain
        attributes or for the ``__slots__`` of the given object,
-       **but not both**.  Or, any iterator referent objects are
-       returned with the given, non-empty *itor* name.
+       **but not both**.  Or, any iterator referent objects
+       are returned with the given, non-empty *itor* name.
     '''
     if slots:  # either __slots__ or ...
         # yield the closest parent __slots__ attributes
-        # (from a list, tuple, or dict) with the values
-        # Slot declarations belong to the type. Instance lookup can invoke
-        # __getattr__ and fabricate a non-iterable value (e.g. mock.sentinel).
-        names = getattr(_typeof(obj), '__slots__', None) or ()
-        if isinstance(names, str):
-            names = (names,)
-        try:
-            names = iter(names)
-        except TypeError:
-            names = ()
-        for a in names:
+        # (from a list, tuple, or dict) with the values.
+        for a in _slotsof(obj):
             try:
                 yield a, getattr(obj, a)
             except AttributeError:  # DUNDER?
@@ -538,6 +539,12 @@ def _dir2(obj, pref=_NN, excl=(), slots=None, itor=_NN):
             if a.startswith(pref) and a not in excl \
                                   and hasattr(obj, a):  # last!
                 yield a, getattr(obj, a)
+
+
+def _flagsof(obj):
+    '''Return the object's flags bits.
+    '''
+    return getattr(obj, '__flags__', 0)
 
 
 def _infer_dict(obj):
@@ -627,18 +634,6 @@ def _kwdstr(**kwds):
     '''
     t = sorted(map(_itemstr, _items(kwds)), key=str.lower)
     return ', '.join(t)
-
-
-def _lengstr(obj):
-    '''Object length as a string.
-    '''
-    n = leng(obj)
-    if n is None:  # no len
-        r = _NN
-    else:
-        x = '!' if n > _len(obj) else _NN  # extended
-        r = ' leng %d%s' % (n, x)
-    return r
 
 
 # def _materializedictuple() ... see above
@@ -822,6 +817,20 @@ def _SI3(w, size):
     '''Return size as formatted SI bytes string.
     '''
     return '%*d bytes%s' % (w, size, _SI(size))
+
+
+def _slotsof(obj):
+    '''Return the *__slots__* of the *type(obj)*.
+    '''
+    # Slot declarations belong to the type.  Instance
+    # lookup can invoke __getattr__ and fabricate a
+    # non-iterable value (e.g. mock.sentinel)
+    try:
+        slots = _typeof(obj).__slots__
+        slots = (slots,) if isinstance(slots, str) else iter(slots)
+    except (AttributeError, TypeError):
+        slots = ()
+    return slots
 
 
 # Type-specific referents functions
@@ -1224,7 +1233,7 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
     inli = None  # has *inline values*
     item = 0     # item size in bytes
     kind = None  # _kind_... value
-    leng = None  # _len_...() function or None
+    len_ = None  # _len_...() function or None
     refs = None  # _..._refs() function or None
     type = None  # original type
     vari = None  # item size attr name or _Non_vari
@@ -1241,7 +1250,7 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
 
     def __str__(self):
         t = [str(self.base), str(self.item)]
-        for f in (self.leng, self.refs):
+        for f in (self.len_, self.refs):
             t.append(_nameof(f) or 'n/a')
         if not self.both:
             t.append('(code only)')
@@ -1250,7 +1259,7 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
     def args(self):  # as args tuple
         '''Return all attributes as arguments tuple.
         '''
-        return (self.base, self.item, self.leng, self.refs,
+        return (self.base, self.item, self.len_, self.refs,
                 self.both, self.inli, self.kind, self.type,
                 self._get)
 
@@ -1272,8 +1281,8 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
         s = self.base
         if self.inli:
             s += _sizeof.inlined(obj)
-        if self.leng and self.item > 0:  # include items
-            s += self.leng(obj) * self.item
+        if self.len_ and self.item > 0:  # include items
+            s += self.len_(obj) * self.item
         # workaround sys.getsizeof bug for _array types
         # (in some Python versions) and for other types
         # with variable .itemsize like numpy.arrays, etc.
@@ -1284,10 +1293,11 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
         return s
 
     def format(self):
-        '''Return format dict.
+        '''Return format dict (with both *len_* and *leng*).
         '''
-        a = _nameof(self.leng)
-        return dict(leng=((' (%s)' % (a,)) if a else _NN),
+        a = _nameof(self.len_)
+        a = (' (%s)' % (a,)) if a else _NN
+        return dict(len_=a, leng=a,  # backward compatible
                     item='var' if self.vari else self.item,
                     code=_NN if self.both else ' (code only)',
                     base= self.base, kind= self.kind)
@@ -1296,7 +1306,7 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
         '''Return all attributes as keywords dict.
         '''
         return dict(base=self.base, both=self.both, item=self.item,
-                    inli=self.inli, kind=self.kind, leng=self.leng,
+                    inli=self.inli, kind=self.kind, len_=self.len_,
                     refs=self.refs, type=self.type, vari=self.vari,
                     _get=self._get)
 
@@ -1304,13 +1314,13 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
         '''Return all attributes for an object as keywords dict.
         '''
         d = self.kwds()  # copy
-        if self.leng:
-            d.update(len=self.leng(obj))
+        if self.len_:
+            d.update(len=self.len_(obj))
         if kwds:
             d.update(kwds)
         return d
 
-    def reset(self, base=0,    item=0,    leng=None, refs=None,
+    def reset(self, base=0,    item=0,    len_=None, refs=None,
                     both=True, inli=None, kind=None, type=None,
                     vari=_Non_vari,       _get=True, **extra):
         '''Reset all specified typedef attributes.
@@ -1330,8 +1340,8 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
             e = dict(item=item)
         elif kind not in _all_kinds:
             e = dict(kind=kind)
-        elif leng not in _all_lens:  # XXX or not callable(leng)
-            e = dict(leng=leng)
+        elif len_ not in _all_lens:  # XXX or not callable(len_)
+            e = dict(len_=len_)
         elif refs not in _all_refs:  # XXX or not callable(refs)
             e = dict(refs=refs)
         elif _get not in _Bools:
@@ -1344,7 +1354,7 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
             self.inli = inli
             self.item = item
             self.kind = kind
-            self.leng = leng
+            self.len_ = len_
             self.refs = refs
             self.type = type  # unchecked, as-is
             self.vari = v
@@ -1384,7 +1394,7 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
             d.update(updates)
             self.reset(**d)
         if safe_len and self.item:
-            self.leng = _len
+            self.len_ = _len
         return self
 
 
@@ -1396,17 +1406,17 @@ def _array_kwds(obj):
     # itemsize to 1 byte and use _len_array in bytes;
     # _sizeof.get(array) returns array plus base size
     b = max(56, _sizeof.get(obj, 0) - _len_array(obj))
-    return dict(base=b, leng=_len_array, item=_sizeof.Cbyte,
+    return dict(base=b, len_=_len_array, item=_sizeof.Cbyte,
                 vari='itemsize',  # array.itemsize
                 _get= False)  # no _sizeof.get
 
 
-def _typedef_both(typ, base=0, item=0, leng=None, refs=None,
+def _typedef_both(typ, base=0, item=0, len_=None, refs=None,
                        kind=_kind_static, heap=False, vari=_Non_vari):
     '''Add new typedef for both data and code.
     '''
     v = _Typedef(base=_basicsize(typ, base=base), item=_itemsize(typ, item),
-                 refs=refs, leng=leng,
+                 refs=refs, len_=len_,
                  both=True, kind=kind, type=typ, vari=vari)
     v.save(typ, base=base, heap=heap)
     return v  # for _dict_typedef
@@ -1425,25 +1435,25 @@ def _typedef_code(typ, base=0, refs=None, kind=_kind_static, heap=False):
 # Static typedefs for data and code types
 _typedef_both(complex)
 _typedef_both(float)
-_typedef_both(int, leng=_len_int)  # see _len_int
-_typedef_both(list, refs=_seq_refs, leng=_len_list, item=_sizeof.Cvoidp)  # sizeof(PyObject*)
+_typedef_both(int, len_=_len_int)  # see _len_int
+_typedef_both(list, refs=_seq_refs, len_=_len_list, item=_sizeof.Cvoidp)  # sizeof(PyObject*)
 _typedef_both(property, refs=_prop_refs)
-_typedef_both(str, leng=_len_unicode, item=_sizeof.Cunicode)
+_typedef_both(str, len_=_len_unicode, item=_sizeof.Cunicode)
 _typedef_both(_typeof(Ellipsis))
 _typedef_both(_typeof(None))
 
-t = _typedef_both(tuple, refs=_seq_refs, leng=_len, item=_sizeof.Cvoidp)  # sizeof(PyObject*)
+t = _typedef_both(tuple, refs=_seq_refs, len_=_len, item=_sizeof.Cvoidp)  # sizeof(PyObject*)
 if _Inline0:
     _typedef_both(_Inline0).dup(t, force=True, base=0, item=0, type=_Inline0, _get=False)  # no _sizeof.get
 # _Slots are "tuple-like", REMOVED see _Slots.__doc__
 # _typedef_both(_Slots, item=_sizeof.Cvoidp,
-#               leng=_len_slots,  # length less one
+#               len_=_len_slots,  # length less one
 #               refs=None,  # but no referents
 #               heap=True)  # plus head
 
 # dict, mappingproxy, dict_proxy and other dict-like types
 _dict_typedef = _typedef_both(dict, item=_sizeof.CPyDictKeyEntry,
-                                    leng=_len_dict, refs=_dict_refs)
+                                    len_=_len_dict, refs=_dict_refs)
 if _Udict:
     _typedef_both(_Udict).dup(item=_sizeof.CPyDictStrEntry, force=True)
 t = _typeof(_Typedef.__dict__)
@@ -1452,7 +1462,7 @@ if t is not dict:  # <class mappingproxy> in CPy 3+?
 t = getattr(Types, 'ModuleType', None)
 if t:  # <type module> is essentially a dict
     _typedef_both(t).dup(item=_sizeof.CPyModuleObject,
-                         leng=_len_module, refs=_module_refs)
+                         len_=_len_module, refs=_module_refs)
 # other dict-like classes and types may be derived or inferred,
 # provided the module and class name is listed here (see functions
 # adict, _isdictype and _infer_dict for further details)
@@ -1467,16 +1477,16 @@ except NameError:  # missing
     pass
 
 try:
-    _typedef_both(bytearray, item=_sizeof.Cbyte, leng=_len_bytearray)
+    _typedef_both(bytearray, item=_sizeof.Cbyte, len_=_len_bytearray)
 except NameError:  # bytearray new in 2.6, 3.0
     pass
 try:
     if _typeof(bytes) is not _typeof(str):  # bytes is str in 2.6, bytes new in 2.6, 3.0
-        _typedef_both(bytes, item=_sizeof.Cbyte, leng=_len)  # bytes new in 2.6, 3.0
+        _typedef_both(bytes, item=_sizeof.Cbyte, len_=_len)  # bytes new in 2.6, 3.0
 except NameError:  # missing
     pass
 # try:  # XXX like bytes
-#     _typedef_both(str8, item=_sizeof.Cbyte, leng=_len)  # str8 new in 2.6, 3.0
+#     _typedef_both(str8, item=_sizeof.Cbyte, len_=_len)  # str8 new in 2.6, 3.0
 # except NameError:  # missing
 #     pass
 
@@ -1491,11 +1501,11 @@ except Exception:  # missing
     pass
 
 try:
-    _typedef_both(frozenset, item=_sizeof.Csetentry, leng=_len_set, refs=_seq_refs)
+    _typedef_both(frozenset, item=_sizeof.Csetentry, len_=_len_set, refs=_seq_refs)
 except NameError:  # missing
     pass
 try:
-    _typedef_both(set, item=_sizeof.Csetentry, leng=_len_set, refs=_seq_refs)
+    _typedef_both(set, item=_sizeof.Csetentry, len_=_len_set, refs=_seq_refs)
 except NameError:  # missing
     pass
 
@@ -1572,20 +1582,21 @@ try:  # MCCABE 19
         # since item size depends on the nympy data type, set
         # itemsize to 1 byte and use _len_numpy in bytes; note,
         # function itemsize returns the actual size in bytes,
-        # function leng returns the length in number of items
+        # function alen returns the length in number of items
         return dict(base=max(_sizeof.get(obj, b + nb) - nb, b),
                     item=_i,  # not obj.itemsize!
-                    leng=_l,
+                    len_=_l,
                     refs=_numpy_refs,
                     vari=_v,  # numpy.itemsize
                     _get= False)  # no _sizeof.get
 
     def _numpy_refs(obj, named):
-        '''Do NOT return the .base object for NumPy slices, tile,
-           views, etc. since the memory is shared with and "owned"
-           by the .base object (an array for a slice, for example).
-        '''
-        return _refs(obj, named, 'shape')  # 'base'
+        # Include 'base', per issue #196 <https://GitHub.com/pympler/pympler/pull/196>
+        # for NumPy slices, tiles, views, etc. although the memory is shared with and
+        # "owned" by the .base object (an array for a slice, for example).  To obtain
+        # the size of the slice, tile or view use: size = asizeof(t) - asizeof(t.base)
+        # which may be zero.
+        return _refs(obj, named, 'shape', 'base')
 
     _all_lens.add(_len_numpy)         # type: ignore
     _all_lens.add(_len_numpy_memmap)  # type: ignore
@@ -1610,7 +1621,7 @@ except NameError:  # missing
     pass
 
 try:
-    _typedef_both(slice, item=_sizeof.Cvoidp, leng=_len_slice)  # XXX worst-case itemsize?
+    _typedef_both(slice, item=_sizeof.Cvoidp, len_=_len_slice)  # XXX worst-case itemsize?
 except NameError:  # missing
     pass
 
@@ -1623,13 +1634,13 @@ except ImportError:  # missing
 try:
     from os import statvfs
     _typedef_both(_typeof(statvfs(curdir)), refs=_statvfs_refs,  # statvfs_result
-                   item=_sizeof.Cvoidp, leng=_len)
+                   item=_sizeof.Cvoidp, len_=_len)
 except ImportError:  # missing
     pass
 
 try:
     from struct import Struct  # only in CPy 2.5 and 3.0
-    _typedef_both(Struct, item=_sizeof.Cbyte, leng=_len_struct)  # len in bytes
+    _typedef_both(Struct, item=_sizeof.Cbyte, len_=_len_struct)  # len in bytes
 except ImportError:  # missing
     pass
 
@@ -1697,7 +1708,7 @@ def _iter_types(**kwds):  # type-specific iterators
         pass
 
     for t in _values(_typedefs):
-        if t.type and t.leng:
+        if t.type and t.len_:
             try:  # create an (empty) instance
                 s.append(t.type())
             except TypeError:
@@ -1710,7 +1721,7 @@ def _iter_types(**kwds):  # type-specific iterators
         except (KeyError, TypeError):  # ignore non-iterables, duplicates, etc.
             pass
 
-for t in _iter_types(leng=_len_iter, refs=_iter_refs, item=0):  # PYCHOK no itemsize!
+for t in _iter_types(len_=_len_iter, refs=_iter_refs, item=0):  # PYCHOK no itemsize!
     pass  # _printf('%s: %s', t.type, str(t))
 del t, _iter_types
 
@@ -1724,19 +1735,19 @@ def _typedef(obj, derive=False, frames=False, infer=False):  # MCCABE 22  # in c
 #   _printf('new %r %r/%r %s', t, _basicsize(t), _itemsize(t), _repr(dir(obj)))
     if ismodule(obj):  # handle module like dict
         v.dup(item=_sizeof.CPyModuleObject,
-              leng=_len_module,
+              len_=_len_module,
               refs=_module_refs)
     elif _isframe(obj):
         v.set(base=_basicsize(t, base=_sizeof.CPyFrameObject, obj=obj),
               item=_itemsize(t),
-              leng=_len_frame,
+              len_=_len_frame,
               refs=_frame_refs)
         if not frames:  # ignore frames
             v.set(kind=_kind_ignored)
     elif iscode(obj):
         v.set(base=_basicsize(t, base=_sizeof.CPyCodeObject, obj=obj),
               item=_sizeof.Cvoidp,
-              leng=_len_code,
+              len_=_len_code,
               refs=_co_refs,
               both=False)  # code only
     elif callable(obj):
@@ -1827,7 +1838,7 @@ class _Prof(object):  # never sized
         t = _SI2(self.total)
         if grand:
             t += ' (%s)' % _p100(self.total, grand, prec=0)
-        s = _lengstr(o)
+        s = _alenstr(o)
         return dict(avg=_SI2(a), high=_SI2(self.high), lengstr=s,
                     obj=_repr(o, clip=clip), plural=p, total=t)
 
@@ -1882,7 +1893,7 @@ class _Rank(object):  # never sized
         d = (' (at %s)' % (self.deep,)) if self.deep > 0 else _NN
         p = (', pix %s' % (_ix(self.pid),)) if self.pid else _NN
         return '%s: %s%s, ix %s%s%s' % (_prepr(self.key, clip=clip),
-               _repr(o, clip=clip), _lengstr(o), _ix(self.id), d, p)
+               _repr(o, clip=clip), _alenstr(o), _ix(self.id), d, p)
 
 
 class _Ranks(list):  # never sized
@@ -2127,10 +2138,10 @@ class Asizer(object):  # never sized, in cached_asizeof.py
         elif i not in self._seen:
             self._seen[i] = 1
         elif deep or self._seen[i]:
-            # skip obj seen before or
-            # if ref of a given obj
-            # A reference excluded by exclude_refs() must remain eligible
-            # for sizing when it is later encountered as a root.
+            # skip obj seen before or if ref of a given obj,
+            # however a reference excluded by exclude_refs()
+            # must remain eligible for sizing when it's later
+            # encountered as a root
             if self._seen[i]:
                 self._seen.again(i)
             if self._debugs:
@@ -2918,6 +2929,23 @@ def _typedefof(obj, save=False, **opts):
     return v
 
 
+def alen(obj, **opts):
+    '''Return the length of an object, in number of *items*.
+
+       See function **basicsize** for a description of the available options.
+    '''
+    n = t = _typedefof(obj, **opts)
+    if t:
+        n = t.len_
+        if n and callable(n):
+            i, v, n = t.item, t.vari, n(obj)
+            if v and i == _sizeof.Cbyte:
+                i = getattr(obj, v, i)
+                if i > _sizeof.Cbyte:
+                    n = n // i
+    return n
+
+
 def basicsize(obj, **opts):
     '''Return the basic size of an object (in bytes).
 
@@ -2968,20 +2996,8 @@ def itemsize(obj, **opts):
 
 
 def leng(obj, **opts):
-    '''Return the length of an object, in number of *items*.
-
-       See function **basicsize** for a description of the available options.
-    '''
-    n = t = _typedefof(obj, **opts)
-    if t:
-        n = t.leng
-        if n and callable(n):
-            i, v, n = t.item, t.vari, n(obj)
-            if v and i == _sizeof.Cbyte:
-                i = getattr(obj, v, i)
-                if i > _sizeof.Cbyte:
-                    n = n // i
-    return n
+    '''DEPRECATED on 2026.12.26, use function **alen** instead.'''
+    return alen(obj, **opts)
 
 
 def named_refs(obj, **opts):
@@ -2991,7 +3007,7 @@ def named_refs(obj, **opts):
 
 def refs(obj, named=False, **opts):
     '''Yield the *referents* of an object, each a single ref or a 2-tuple
-       (name, ref) if **named=True*.
+       (name, ref) if **named=True**.
 
        See function **basicsize** for a description of the available options.
     '''
@@ -3009,8 +3025,8 @@ def refs(obj, named=False, **opts):
 
 
 __all__ += tuple(map(_nameof, (Asized, Asizer,  # classes
-                               adict, amapped, asized, asizeof, asizesof,
-                               basicsize, flatsize, itemsize, leng, refs)))
+                               adict, alen, amapped, asized, asizeof, asizesof,
+                               basicsize, flatsize, itemsize, refs,  leng)))
 
 if __name__ == '__main__':  # MCCABE 15
 
@@ -3062,9 +3078,9 @@ if __name__ == '__main__':  # MCCABE 15
             n =  len(_typedefs)
             w =  len(str(n)) * ' '
             _printf('%s%d type definitions: %s and %s, kind ... %s', _NL,
-                     n, 'basic-', 'itemsize (leng)', '-type[def]s')
+                     n, 'basic-', 'itemsize (len_)', '-type[def]s')
             for k, td in sorted((_prepr(k), td) for k, td in _items(_typedefs)):
-                t = '%(base)s and %(item)s%(leng)s, %(kind)s%(code)s' % td.format()
+                t = '%(base)s and %(item)s%(len_)s, %(kind)s%(code)s' % td.format()
                 _printf('%s %s: %s', w, k, t)
 
         else:  # if '-version' in sys.argv or '-v' in sys.argv
@@ -3117,4 +3133,3 @@ if __name__ == '__main__':  # MCCABE 15
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
 # OF THE POSSIBILITY OF SUCH DAMAGE.
 # --------------------------------------------------------------------
-
