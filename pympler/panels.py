@@ -20,6 +20,11 @@ setting in the Django project settings::
 Pympler also needs to be added to the `INSTALLED_APPS` in the Django settings::
 
     INSTALLED_APPS = INSTALLED_APPS + ('debug_toolbar', 'pympler')
+
+The panel requires ``DEBUG = True`` by design because the Django Debug Toolbar
+disables its panels when ``DEBUG = False``. To profile requests with
+``DEBUG = False``, invoke Pympler directly from a custom Django middleware and
+log the results.
 """
 
 from pympler.classtracker import ClassTracker

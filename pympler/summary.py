@@ -136,7 +136,7 @@ def summarize(objects):
 def get_diff(left, right):
     """Get the difference of two summaries.
 
-    Subtracts the values of the right summary from the values of the left
+    Subtracts the values of the left summary from the values of the right
     summary.
     If similar rows appear on both sides, the are included in the summary with
     0 for number of elements and total size.
@@ -170,6 +170,8 @@ def get_diff(left, right):
 def format_(rows, limit=15, sort='size', order='descending'):
     """Format the rows as a summary.
 
+    Rows with equal sizes or counts use ascending type labels in either order.
+
     Keyword arguments:
     limit -- the maximum number of elements to be listed
     sort  -- sort elements by 'size', 'type', or '#'
@@ -188,10 +190,12 @@ def format_(rows, limit=15, sort='size', order='descending'):
     # sort rows
     if sortby.index(sort) == 0:
         if order == "ascending":
-            localrows.sort(key=lambda x: _repr(x[0]))
+            localrows.sort(key=lambda x: x[0])
         elif order == "descending":
-            localrows.sort(key=lambda x: _repr(x[0]), reverse=True)
+            localrows.sort(key=lambda x: x[0], reverse=True)
     else:
+        # Stable numeric sorting preserves ascending labels for ties.
+        localrows.sort(key=lambda x: x[0])
         if order == "ascending":
             localrows.sort(key=lambda x: x[sortby.index(sort)])
         elif order == "descending":
@@ -240,6 +244,8 @@ def _format_table(rows, header=True):
 
 def print_(rows, limit=15, sort='size', order='descending'):
     """Print the rows as a summary.
+
+    Rows with equal sizes or counts use ascending type labels in either order.
 
     Keyword arguments:
     limit -- the maximum number of elements to be listed
