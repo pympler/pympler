@@ -3,6 +3,9 @@ import inspect
 import os
 import sys
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 
 from pympler import summary, tracker
 from pympler.util import compat
@@ -149,6 +152,24 @@ class TrackerTest(unittest.TestCase):
         # indicator object should not be in result set
         res = compat.object_in_list(o, otracker._get_objects(ignore=(o,)))
         self.assertFalse(res)
+
+
+    def test_otracker_ignore_list(self):
+        """Accept ignore lists without adding internal frames to them."""
+        ignored = self._get_indicator()
+        ignore = [ignored]
+        with patch.object(gc, 'get_objects', return_value=[]) as objects:
+            otracker = tracker.ObjectTracker()
+            objects.return_value = [ignored, []]
+            self.assertEqual(otracker._get_objects(ignore=ignore), [[]])
+            self.assertEqual(otracker.get_diff(ignore=ignore)['+'], [[]])
+            lines = otracker.format_diff(ignore=ignore)
+            self.assertNotIn('UniqueIndicator', '\n'.join(lines))
+            output = StringIO()
+            with redirect_stdout(output):
+                otracker.print_diff(ignore=ignore)
+            self.assertEqual(output.getvalue(), '\n'.join(lines) + '\n')
+        self.assertEqual(ignore, [ignored])
 
 
     def test_otracker_diff(self):
