@@ -2,6 +2,7 @@ import doctest
 import sys
 import unittest
 
+from contextlib import redirect_stdout
 from io import StringIO
 from sys import getsizeof
 
@@ -36,12 +37,10 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(summary._repr(func, 1), 'function (func)')
         self.assertEqual(summary._repr(func, verbosity=1),
                          'function (func)')
-        self.assertEqual(summary._repr(func, verbosity=2),
-                         'function (muppy.test_summary.func)')
-        self.assertEqual(summary._repr(func, verbosity=3),
-                         'function (muppy.test_summary.func)')
-        self.assertEqual(summary._repr(func, verbosity=100),
-                         'function (muppy.test_summary.func)')
+        expected = 'function (%s.func)' % func.__module__
+        self.assertEqual(summary._repr(func, verbosity=2), expected)
+        self.assertEqual(summary._repr(func, verbosity=3), expected)
+        self.assertEqual(summary._repr(func, verbosity=100), expected)
 
     def test_summarize(self):
         """Test summarize method. """
@@ -75,6 +74,74 @@ class SummaryTest(unittest.TestCase):
         for row_e in res:
             self.assertTrue(row_e in expected)
 
+
+    def test_format_default_size_ties(self):
+        rows = [['cell', 2, 96], ['weakref', 1, 80],
+                ['functools._lru_list_elem', 1, 80], ['method', -1, -64]]
+        original = [row[:] for row in rows]
+        lines = list(summary.format_(rows))
+        labels = [line.split('|')[0].strip() for line in lines[2:]]
+        self.assertEqual(rows, original)
+        self.assertEqual(labels, ['cell', 'functools._lru_list_elem',
+                                  'weakref', 'method'])
+
+    def test_format_numeric_ties_use_type_labels(self):
+        cases = (
+            ('size', [['zeta', 1, 80], ['lowest', 5, 16],
+                      ['alpha', 9, 80], ['highest', 2, 128]]),
+            ('#', [['zeta', 2, 16], ['lowest', 1, 80],
+                   ['alpha', 2, 128], ['highest', 3, 64]]),
+        )
+        orders = (
+            ('ascending', ['lowest', 'alpha', 'zeta', 'highest']),
+            ('descending', ['highest', 'alpha', 'zeta', 'lowest']),
+        )
+        for sort, rows in cases:
+            for order, expected in orders:
+                for reverse_input in (False, True):
+                    with self.subTest(sort=sort, order=order,
+                                      reverse_input=reverse_input):
+                        source = rows[::-1] if reverse_input else rows
+                        original = [row[:] for row in source]
+                        lines = list(summary.format_(
+                            source, sort=sort, order=order))
+                        labels = [line.split('|')[0].strip()
+                                  for line in lines[2:]]
+                        self.assertEqual(source, original)
+                        self.assertEqual(labels, expected)
+
+    def test_print_numeric_ties_apply_limit_after_label_order(self):
+        rows = [['zeta', 1, 80], ['alpha', 1, 80]]
+        original = [row[:] for row in rows]
+        options = ({}, {'order': 'ascending'}, {'sort': '#'},
+                   {'sort': '#', 'order': 'ascending'})
+        for kwargs in options:
+            with self.subTest(options=kwargs):
+                stream = StringIO()
+                with redirect_stdout(stream):
+                    summary.print_(rows, limit=1, **kwargs)
+                labels = [line.split('|')[0].strip()
+                          for line in stream.getvalue().splitlines()[2:]]
+                self.assertEqual(rows, original)
+                self.assertEqual(labels, ['alpha'])
+
+    def test_format_negative_numeric_ties(self):
+        rows = [['zeta', -2, -80], ['zero', 0, 0],
+                ['alpha', -2, -80], ['lowest', -3, -96]]
+        original = [row[:] for row in rows]
+        orders = (
+            ('ascending', ['lowest', 'alpha', 'zeta', 'zero']),
+            ('descending', ['zero', 'alpha', 'zeta', 'lowest']),
+        )
+        for sort in ('size', '#'):
+            for order, expected in orders:
+                with self.subTest(sort=sort, order=order):
+                    lines = list(summary.format_(
+                        rows, sort=sort, order=order))
+                    labels = [line.split('|')[0].strip()
+                              for line in lines[2:]]
+                    self.assertEqual(rows, original)
+                    self.assertEqual(labels, expected)
 
     def test_print_diff(self):
         """Test summary can be printed."""
@@ -184,6 +251,49 @@ class SummaryTest(unittest.TestCase):
             for item in row:
                 self.assertTrue(item in touched)
 
+    def test_format_type_order(self):
+        rows = summary.summarize([1, 2, 'a', 'b', 'c', {}])
+        original = [row[:] for row in rows]
+        for order, expected in [
+            ('ascending', ['dict', 'int', 'str']),
+            ('descending', ['str', 'int', 'dict']),
+        ]:
+            for limit in [3, 1]:
+                with self.subTest(order=order, limit=limit):
+                    lines = list(summary.format_(
+                        rows, sort='type', order=order, limit=limit))
+                    labels = [line.split('|')[0].strip()
+                              for line in lines[2:]]
+                    self.assertEqual(labels, expected[:limit])
+        self.assertEqual(rows, original)
+
+    def test_print_type_order(self):
+        rows = summary.summarize([1, 2, 'a', 'b', 'c', {}])
+        for order, expected in [('ascending', 'dict'), ('descending', 'str')]:
+            with self.subTest(order=order):
+                stream = StringIO()
+                with redirect_stdout(stream):
+                    summary.print_(rows, sort='type', order=order, limit=1)
+                labels = [line.split('|')[0].strip()
+                          for line in stream.getvalue().splitlines()[2:]]
+                self.assertEqual(labels, [expected])
+
+    def test_format_numeric_order_preserves_rows(self):
+        rows = summary.summarize([1, 2, 'a', 'b', 'c', {}])
+        original = [row[:] for row in rows]
+        for sort, index in [('size', 2), ('#', 1)]:
+            for order in ['ascending', 'descending']:
+                with self.subTest(sort=sort, order=order):
+                    expected = sorted(
+                        original, key=lambda row: row[index],
+                        reverse=order == 'descending')
+                    lines = list(summary.format_(
+                        rows, sort=sort, order=order, limit=1))
+                    labels = [line.split('|')[0].strip()
+                              for line in lines[2:]]
+                    self.assertEqual(labels, [expected[0][0]])
+                    self.assertEqual(rows, original)
+
 
 
 test_print_ = """
@@ -257,7 +367,7 @@ The _print_table function should print a nice, clean table.
 #            "test_print_": test_print_}
 
 def suite():
-    suite = unittest.makeSuite(SummaryTest,'test')
+    suite = unittest.TestLoader().loadTestsFromTestCase(SummaryTest)
     suite.addTest(doctest.DocTestSuite())
     return suite
 

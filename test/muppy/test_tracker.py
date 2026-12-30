@@ -2,7 +2,11 @@ import gc
 import inspect
 import os
 import sys
+import types
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 
 from pympler import summary, tracker
 from pympler.util import compat
@@ -86,7 +90,6 @@ class TrackerTest(unittest.TestCase):
 #        self.assertTrue(muppy.get_usage(tmp_tracker.print_diff, [], []) == None)
 
 
-    @unittest.skipIf(sys.platform.startswith("win"), "Fails on Windows for unknown reasons")
     def test_stracker_create_summary(self):
         """Test that a summary is created correctly.
 
@@ -109,6 +112,14 @@ class TrackerTest(unittest.TestCase):
         sn = tmp_tracker.create_summary()
         sn2 = tmp_tracker.create_summary()
         tmp = summary._sweep(summary.get_diff(sn, sn2))
+        if sys.version_info < (3, 11):
+            # CPython < 3.11 allocates co_opcache on hot code objects lazily,
+            # increasing sys.getsizeof(code) without creating a new code object.
+            code_type = str(types.CodeType)
+            tmp = [
+                row for row in tmp
+                if not (row[0] == code_type and row[1] == 0 and row[2] > 0)
+            ]
         self.assertEqual(len(tmp), 0, tmp)
         # but with ignore_self turned off, there should be some difference
         tmp_tracker = tracker.SummaryTracker(ignore_self=False)
@@ -116,7 +127,7 @@ class TrackerTest(unittest.TestCase):
         tmp_tracker.new_obj = self._get_indicator()
         sn2 = tmp_tracker.create_summary()
         tmp = summary._sweep(summary.get_diff(sn, sn2))
-        self.assertNotEqual(len(tmp), 0)
+        self.assertEqual(self._contains_indicator(tmp), 1, tmp)
 
 
     def test_stracker_store_summary(self):
@@ -150,6 +161,24 @@ class TrackerTest(unittest.TestCase):
         # indicator object should not be in result set
         res = compat.object_in_list(o, otracker._get_objects(ignore=(o,)))
         self.assertFalse(res)
+
+
+    def test_otracker_ignore_list(self):
+        """Accept ignore lists without adding internal frames to them."""
+        ignored = self._get_indicator()
+        ignore = [ignored]
+        with patch.object(gc, 'get_objects', return_value=[]) as objects:
+            otracker = tracker.ObjectTracker()
+            objects.return_value = [ignored, []]
+            self.assertEqual(otracker._get_objects(ignore=ignore), [[]])
+            self.assertEqual(otracker.get_diff(ignore=ignore)['+'], [[]])
+            lines = otracker.format_diff(ignore=ignore)
+            self.assertNotIn('UniqueIndicator', '\n'.join(lines))
+            output = StringIO()
+            with redirect_stdout(output):
+                otracker.print_diff(ignore=ignore)
+            self.assertEqual(output.getvalue(), '\n'.join(lines) + '\n')
+        self.assertEqual(ignore, [ignored])
 
 
     def test_otracker_diff(self):

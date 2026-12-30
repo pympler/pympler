@@ -36,4 +36,22 @@ single-threaded web servers for memory profiling, e.g.::
 
     django-admin runserver --nothreading
 
+Profiling with ``DEBUG = False``
+--------------------------------
+
+The memory panel requires ``DEBUG = True`` by design because the Django Debug
+Toolbar disables its panels when ``DEBUG = False``. Use this panel in
+development or production-like staging environments. Request-level tracking in
+``MemoryPanel`` adds runtime overhead unsuitable for production deployments.
+
+When ``DEBUG = True``, Django retains executed SQL queries in memory. This
+query retention changes memory usage and can produce leak symptoms that differ
+from production runs with ``DEBUG = False``.
+
+If you need to profile requests while ``DEBUG = False``, write a custom Django
+middleware that invokes Pympler directly. Call facilities such as
+``ClassTracker`` (:ref:`classtracker`), ``ProcessMemoryInfo`` (:ref:`process`),
+or ``muppy`` (:ref:`muppy`) around request handling and write the collected
+statistics to a log or console.
+
 .. automodule:: pympler.panels

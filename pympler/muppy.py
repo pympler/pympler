@@ -3,7 +3,6 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import gc
 
 from pympler import summary
-from pympler.util import compat
 
 from inspect import isframe, stack
 
@@ -49,15 +48,18 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     tmp = [o for o in tmp if not ignore_object(o)]
 
     res = []
-    for o in tmp:
+    seen_untracked = set()  # type: Set[int]
+    worklist = list(tmp)
+    while worklist:
         # gc.get_objects returns only container objects, but we also want
-        # the objects referenced by them
-        refs = get_referents(o)
-        for ref in refs:
-            if not gc.is_tracked(ref):
-                # we already got the container objects, now we only add
-                # non-container objects
-                res.append(ref)
+        # the untracked objects (including nested tuples) referenced by them
+        for ref in gc.get_referents(worklist.pop()):
+            if not gc.is_tracked(ref) and not ignore_object(ref):
+                ref_id = id(ref)
+                if ref_id not in seen_untracked:
+                    seen_untracked.add(ref_id)
+                    res.append(ref)
+                    worklist.append(ref)
     res.extend(tmp)
     if remove_dups:
         res = _remove_duplicates(res)
@@ -87,40 +89,12 @@ def get_diff(left: List[Any], right: List[Any]) -> Dict[str, List[Any]]:
     items listed in '-' exist only in the left list.
 
     """
-    res = {'+': [], '-': []}  # type: Dict[str, List[Any]]
+    def difference(objects: List[Any], other: List[Any]) -> List[Any]:
+        # Both lists keep their objects alive, so ids cannot be reused here.
+        other_ids = set(map(id, other))
+        return [obj for obj in objects if id(obj) not in other_ids]
 
-    def partition(objects: List[Any]) -> Dict[type, List[Any]]:
-        """Partition the passed object list."""
-        res = {}  # type: Dict[type, List[Any]]
-        for o in objects:
-            t = type(o)
-            if type(o) not in res:
-                res[t] = []
-            res[t].append(o)
-        return res
-
-    def get_not_included(foo: List[Any], bar: Dict[type, List[Any]]
-                         ) -> List[Any]:
-        """Compare objects from foo with objects defined in the values of
-        bar (set of partitions).
-        Returns a list of all objects included in list, but not dict values.
-        """
-        res = []  # type: List[Any]
-        for o in foo:
-            if not compat.object_in_list(type(o), bar):
-                res.append(o)
-            elif not compat.object_in_list(o, bar[type(o)]):
-                res.append(o)
-        return res
-
-    # Create partitions of both lists. This will reduce the time required for
-    # the comparison
-    left_objects = partition(left)
-    right_objects = partition(right)
-    # and then do the diff
-    res['+'] = get_not_included(right, left_objects)
-    res['-'] = get_not_included(left, right_objects)
-    return res
+    return {'+': difference(right, left), '-': difference(left, right)}
 
 
 def sort(objects: List[Any]) -> List[Any]:
@@ -163,15 +137,23 @@ def get_referents(object: Any, level: int = 1) -> List[Any]:
     Keyword arguments:
     level -- level of indirection to which referents considered.
 
-    This function is recursive.
+    Levels below 1 are treated as 1.
 
     """
-    res = gc.get_referents(object)
-    level -= 1
-    if level > 0:
-        for o in res:
-            res.extend(get_referents(o, level))
-    res = _remove_duplicates(res)
+    seen = set()  # type: Set[int]
+    res = []  # type: List[Any]
+    frontier = [object]
+    # breadth-first, so each object is first reached at its smallest depth
+    for _ in range(max(level, 1)):
+        referents = []
+        for o in gc.get_referents(*frontier):
+            if id(o) not in seen:
+                seen.add(id(o))
+                referents.append(o)
+        if not referents:
+            break
+        res.extend(referents)
+        frontier = referents
     return res
 
 
