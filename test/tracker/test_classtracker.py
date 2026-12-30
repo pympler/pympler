@@ -242,7 +242,7 @@ class SnapshotTestCase(unittest.TestCase):
         """
         self.tracker.start_periodic_snapshots(0.1)
         self.assertEqual(self.tracker._periodic_thread.interval, 0.1)
-        self.assertEqual(self.tracker._periodic_thread.getName(), 'BackgroundMonitor')
+        self.assertEqual(self.tracker._periodic_thread.name, 'BackgroundMonitor')
         for x in range(10): # try to interfere
             self.tracker.create_snapshot(str(x))
         time.sleep(0.5)

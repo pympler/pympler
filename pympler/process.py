@@ -212,7 +212,7 @@ except ImportError:
         from win32process import GetProcessMemoryInfo
         from win32api import GetCurrentProcess, GlobalMemoryStatusEx
     except ImportError:
-        logging.warn("Please install pywin32 when using pympler on Windows.")
+        logging.warning("Please install pywin32 when using pympler on Windows.")
     else:
         class _ProcessMemoryInfoWin32(_ProcessMemoryInfo):
             def update(self) -> bool:
