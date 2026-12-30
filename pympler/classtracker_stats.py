@@ -346,7 +346,7 @@ class ConsoleStats(Stats):
         :param clsname: Only print objects whose classname contain the given
             substring.
         :param limit: If `limit` is a float smaller than one, only the supplied
-            percentage of the total tracked data is printed. If `limit` is
+            percentage of the matching objects is printed. If `limit` is
             bigger than one, this number of tracked objects are printed.
             Tracked objects are first filtered, and then pruned (if specified).
         """
@@ -365,7 +365,7 @@ class ConsoleStats(Stats):
             ]
 
         if limit < 1.0:
-            limit = max(1, int(len(self.sorted) * limit))
+            limit = max(1, int(len(_sorted) * limit))
         _sorted = _sorted[:int(limit)]
 
         # Emit per-instance data
