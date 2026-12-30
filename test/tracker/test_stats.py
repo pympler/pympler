@@ -202,6 +202,18 @@ class LogTestCase(unittest.TestCase):
         self.assertEqual(self.output.count('<Foo>'), 5)
 
 
+    def test_print_stats_fraction_after_class_filter(self):
+        """Unrelated objects must not change the fraction of Foo printed."""
+        objects = [Foo() for _ in range(4)] + [Bar() for _ in range(6)]
+        for obj in objects:
+            self.tracker.track_object(obj)
+        self.tracker.create_snapshot()
+
+        self.tracker.stats.print_stats(clsname='Foo', limit=0.5)
+        self.assertEqual(self.output.count('<Foo>'), 2)
+        self.assertNotIn('<bar>', self.output)
+
+
     def test_snapshots(self):
         """Test multiple snapshots.
         """
