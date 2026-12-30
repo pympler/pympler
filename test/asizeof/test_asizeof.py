@@ -235,6 +235,33 @@ class TypesTest(unittest.TestCase):
             size = asizeof.asizeof(x)
             self.assertTrue(size > 1000, size)
 
+    def test_numpy_view_base(self):
+        '''Test sizing NumPy views and their shared base.
+        '''
+        try:
+            from numpy import arange
+        except ImportError:
+            self.skipTest('NumPy is not installed')
+
+        base = arange(1000, dtype='uint8')
+        short = base[:10]
+        longer = base[:20]
+
+        # Both views retain the same allocation, not their exposed bytes.
+        self.assertEqual(asizeof.asizeof(short), asizeof.asizeof(longer))
+        base_size = asizeof.asizeof(base)
+        self.assertGreaterEqual(asizeof.asizeof(short), base_size)
+
+        combined_size = asizeof.asizeof(short, longer)
+        self.assertGreaterEqual(combined_size, base_size)
+        self.assertLess(combined_size,
+                        asizeof.asizeof(short) + asizeof.asizeof(longer))
+
+        base_refs = [ref for name, ref in asizeof.refs(short, named=True)
+                     if name == 'base']
+        self.assertEqual(len(base_refs), 1)
+        self.assertIs(base_refs[0], base)
+
 
 class FunctionTest(unittest.TestCase):
     '''Test exposed functions and parameters.

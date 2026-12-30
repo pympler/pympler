@@ -8,7 +8,7 @@ from inspect import isframe, stack
 
 from sys import getsizeof
 
-from pympler.asizeof import _TPFLAGS
+from pympler.asizeof import _TPFLAGS, _numpy
 
 
 def ignore_object(obj: Any) -> bool:
@@ -16,6 +16,17 @@ def ignore_object(obj: Any) -> bool:
         return isframe(obj)
     except ReferenceError:
         return True
+
+
+def _get_referents(objects: List[Any]) -> List[Any]:
+    """Return GC referents plus bases retained by NumPy views."""
+    refs = list(gc.get_referents(*objects))
+    for obj in objects:
+        if _numpy is not None and isinstance(obj, _numpy.ndarray):
+            base = getattr(obj, 'base', None)
+            if base is not None:
+                refs.append(base)
+    return refs
 
 
 def get_objects(remove_dups: bool = True, include_frames: bool = False
@@ -53,7 +64,7 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     while worklist:
         # gc.get_objects returns only container objects, but we also want
         # the untracked objects (including nested tuples) referenced by them
-        for ref in gc.get_referents(worklist.pop()):
+        for ref in _get_referents([worklist.pop()]):
             if not gc.is_tracked(ref) and not ignore_object(ref):
                 ref_id = id(ref)
                 if ref_id not in seen_untracked:
@@ -146,7 +157,7 @@ def get_referents(object: Any, level: int = 1) -> List[Any]:
     # breadth-first, so each object is first reached at its smallest depth
     for _ in range(max(level, 1)):
         referents = []
-        for o in gc.get_referents(*frontier):
+        for o in _get_referents(frontier):
             if id(o) not in seen:
                 seen.add(id(o))
                 referents.append(o)

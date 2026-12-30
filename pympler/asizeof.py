@@ -1558,6 +1558,7 @@ try:  # MCCABE 19
         # is the length of the file to be memory-mapped which by
         # default is the file size less the offset specified)
         _i, _v = _sizeof.Cbyte, 'itemsize'
+        _get = False
         if t is _numpy_memmap:  # isinstance(obj, _numpy_memmap)
             b, _l, nb = 144, _len_numpy_memmap, 0
         elif t.__name__ in ('str', 'str_'):  # numpy.str Deprecated!
@@ -1569,6 +1570,9 @@ try:  # MCCABE 19
             _v = _Non_vari
         else:  # XXX 96, 128, 144 typical?
             b, _l, nb = 96, _len_numpy, obj.nbytes
+            # ndarray.__sizeof__ includes data only for arrays that own it.
+            # Use it so a view's exposed bytes are not counted again.
+            _get = isinstance(obj, _numpy.ndarray)
         # since item size depends on the nympy data type, set
         # itemsize to 1 byte and use _len_numpy in bytes; note,
         # function itemsize returns the actual size in bytes,
@@ -1578,14 +1582,15 @@ try:  # MCCABE 19
                     leng=_l,
                     refs=_numpy_refs,
                     vari=_v,  # numpy.itemsize
-                    _get= False)  # no _sizeof.get
+                    _get=_get)
 
     def _numpy_refs(obj, named):
-        '''Do NOT return the .base object for NumPy slices, tile,
-           views, etc. since the memory is shared with and "owned"
-           by the .base object (an array for a slice, for example).
+        '''Return the shape and any base object owning shared data.
         '''
-        return _refs(obj, named, 'shape')  # 'base'
+        attrs = ['shape']
+        if getattr(obj, 'base', None) is not None:
+            attrs.append('base')
+        return _refs(obj, named, *attrs)
 
     _all_lens.add(_len_numpy)         # type: ignore
     _all_lens.add(_len_numpy_memmap)  # type: ignore
