@@ -137,15 +137,23 @@ def get_referents(object: Any, level: int = 1) -> List[Any]:
     Keyword arguments:
     level -- level of indirection to which referents considered.
 
-    This function is recursive.
+    Levels below 1 are treated as 1.
 
     """
-    res = gc.get_referents(object)
-    level -= 1
-    if level > 0:
-        for o in res[:]:
-            res.extend(get_referents(o, level))
-    res = _remove_duplicates(res)
+    seen = set()  # type: Set[int]
+    res = []  # type: List[Any]
+    frontier = [object]
+    # breadth-first, so each object is first reached at its smallest depth
+    for _ in range(max(level, 1)):
+        referents = []
+        for o in gc.get_referents(*frontier):
+            if id(o) not in seen:
+                seen.add(id(o))
+                referents.append(o)
+        if not referents:
+            break
+        res.extend(referents)
+        frontier = referents
     return res
 
 

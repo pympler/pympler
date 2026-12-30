@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 
 - Speed up `muppy.get_diff` by comparing object identities in sets.
+- Speed up `muppy.get_referents` by using breadth-first traversal and
+  tracking visited objects, avoiding exponential work on densely connected
+  graphs.
 - Update asizeof to 26.09.01
 - Update bottle.py to 0.13.5
 
