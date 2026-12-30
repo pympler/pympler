@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Keep connected objects in one subgraph in `ReferenceGraph.split()` and
+  `split_and_sort()`.
 - Accept lists of objects to ignore in `ObjectTracker` diff methods.
 - Apply fractional limits in `ConsoleStats.print_stats` after filtering by class.
 - Format negative summary size differences using the same units as positive sizes.
