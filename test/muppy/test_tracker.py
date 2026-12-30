@@ -2,6 +2,7 @@ import gc
 import inspect
 import os
 import sys
+import types
 import unittest
 
 from pympler import summary, tracker
@@ -108,6 +109,14 @@ class TrackerTest(unittest.TestCase):
         sn = tmp_tracker.create_summary()
         sn2 = tmp_tracker.create_summary()
         tmp = summary._sweep(summary.get_diff(sn, sn2))
+        if sys.version_info < (3, 11):
+            # CPython < 3.11 allocates co_opcache on hot code objects lazily,
+            # increasing sys.getsizeof(code) without creating a new code object.
+            code_type = str(types.CodeType)
+            tmp = [
+                row for row in tmp
+                if not (row[0] == code_type and row[1] == 0 and row[2] > 0)
+            ]
         self.assertEqual(len(tmp), 0, tmp)
         # but with ignore_self turned off, there should be some difference
         tmp_tracker = tracker.SummaryTracker(ignore_self=False)
@@ -115,7 +124,7 @@ class TrackerTest(unittest.TestCase):
         tmp_tracker.new_obj = self._get_indicator()
         sn2 = tmp_tracker.create_summary()
         tmp = summary._sweep(summary.get_diff(sn, sn2))
-        self.assertNotEqual(len(tmp), 0)
+        self.assertEqual(self._contains_indicator(tmp), 1, tmp)
 
 
     def test_stracker_store_summary(self):
