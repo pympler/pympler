@@ -200,7 +200,8 @@ class ObjectTracker(object):
             return res
 
         tmp = gc.get_objects()
-        ignore += (inspect.currentframe(), self, ignore, remove_ignore)
+        ignore = tuple(ignore) + (inspect.currentframe(), self, ignore,
+                                  remove_ignore)
         if hasattr(self, 'o0'):
             ignore += (self.o0,)
         if hasattr(self, 'o1'):
@@ -233,7 +234,7 @@ class ObjectTracker(object):
         ignore -- list of objects to ignore
         """
         # ignore this and the caller frame
-        self.o1 = self._get_objects(ignore+(inspect.currentframe(),))
+        self.o1 = self._get_objects(tuple(ignore) + (inspect.currentframe(),))
         diff = muppy.get_diff(self.o0, self.o1)
         self.o0 = self.o1
         # manual cleanup, see comment above
@@ -246,7 +247,7 @@ class ObjectTracker(object):
         ignore -- list of objects to ignore
         """
         # ignore this and the caller frame
-        for line in self.format_diff(ignore+(inspect.currentframe(),)):
+        for line in self.format_diff(tuple(ignore) + (inspect.currentframe(),)):
             print(line)
 
     def format_diff(self, ignore=()):
@@ -257,7 +258,7 @@ class ObjectTracker(object):
         """
         # ignore this and the caller frame
         lines = []
-        diff = self.get_diff(ignore+(inspect.currentframe(),))
+        diff = self.get_diff(tuple(ignore) + (inspect.currentframe(),))
         lines.append("Added objects:")
         for line in summary.format_(summary.summarize(diff['+'])):
             lines.append(line)

@@ -523,7 +523,7 @@ class ClassTracker(object):
         if not self._periodic_thread:
             self._periodic_thread = PeriodicThread(self, interval,
                                                    name='BackgroundMonitor')
-            self._periodic_thread.setDaemon(True)
+            self._periodic_thread.daemon = True
             self._periodic_thread.start()
         else:
             self._periodic_thread.interval = interval

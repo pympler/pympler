@@ -2,6 +2,9 @@ import doctest
 import random
 import unittest
 import gc
+import os
+import subprocess
+import sys
 from sys import getsizeof
 
 import pympler.muppy
@@ -43,6 +46,26 @@ class MuppyTest(unittest.TestCase):
         # one more entry of different type
         expected = {'+': [o6], '-': []}
         self.assertEqual(muppy.get_diff(list1, list4), expected)
+
+    def test_diff_uses_identity(self):
+        """Preserve order and repeats even for equal, unhashable objects."""
+        shared, first, second, added = [], [], [], []
+        diff = muppy.get_diff([shared, first, second, first],
+                              [added, shared, shared, added])
+        self.assertEqual(list(map(id, diff['+'])), [id(added), id(added)])
+        self.assertEqual(list(map(id, diff['-'])),
+                         [id(first), id(second), id(first)])
+
+    def test_diff_unhashable_type(self):
+        class Meta(type):
+            __hash__ = None
+
+        class Item(metaclass=Meta):
+            pass
+
+        old, shared, new = Item(), Item(), Item()
+        self.assertEqual(muppy.get_diff([old, shared], [shared, new]),
+                         {'+': [new], '-': [old]})
 
     def test_filter_by_type(self):
         """Test that only elements of a certain type are included,
@@ -106,6 +129,43 @@ class MuppyTest(unittest.TestCase):
         self.assertEqual(len(l1) + len(l2), len(res))
         for o in res:
             self.assertTrue((o in l0) or (o in l1) or (o in l2))
+
+    def test_get_referents_depth(self):
+        end = []
+        leaf = [end]
+        middle = [leaf]
+        root = [middle]
+        for level, expected in [(1, [middle]), (2, [middle, leaf]),
+                                (3, [middle, leaf, end])]:
+            with self.subTest(level=level):
+                result = muppy.get_referents(root, level=level)
+                self.assertEqual(set(map(id, result)), set(map(id, expected)))
+
+    def test_get_referents_shared_objects(self):
+        first = []
+        second = []
+        root = [[first, second], first]
+        result = muppy.get_referents(root, level=2)
+        self.assertEqual(len(result), 3)
+        self.assertEqual(set(map(id, result)), {id(root[0]), id(first), id(second)})
+
+    def test_get_referents_cycles_terminate(self):
+        # A subprocess bounds the regression if traversal becomes unbounded.
+        code = '''
+from pympler import muppy
+cycle = []
+cycle.append(cycle)
+result = muppy.get_referents(cycle, level=3)
+assert len(result) == 1 and result[0] is cycle
+left, right = [], []
+left.append(right)
+right.append(left)
+result = muppy.get_referents(left, level=3)
+assert len(result) == 2
+assert set(map(id, result)) == {id(left), id(right)}
+'''
+        subprocess.run([sys.executable, '-c', code], check=True, timeout=5,
+                       cwd=os.path.dirname(os.path.dirname(muppy.__file__)))
 
     def test_get_size(self):
         """Test that the return value is the sum of the size of all objects."""
@@ -217,9 +277,27 @@ class MuppyTest(unittest.TestCase):
         objects = [id(o) for o in muppy.get_objects()]
         self.assertTrue(id(untracked) in objects)
 
+    def test_nested_untracked_tuples(self):
+        """Test that nested untracked tuples are returned by get_objects."""
+        leaf = ''.join(['nested', '_tuple_', 'leaf'])
+        inner = tuple([leaf])
+        middle = tuple([inner])
+        outer = tuple([middle])
+        holder = [outer]
+        gc.collect()
+        self.assertTrue(gc.is_tracked(holder))
+        self.assertFalse(gc.is_tracked(outer))
+        self.assertFalse(gc.is_tracked(middle))
+        self.assertFalse(gc.is_tracked(inner))
+        object_ids = {id(o) for o in muppy.get_objects()}
+        self.assertIn(id(outer), object_ids)
+        self.assertIn(id(middle), object_ids)
+        self.assertIn(id(inner), object_ids)
+        self.assertIn(id(leaf), object_ids)
+
 
 def suite():
-    suite = unittest.makeSuite(MuppyTest,'test')
+    suite = unittest.TestLoader().loadTestsFromTestCase(MuppyTest)
     suite.addTest(doctest.DocTestSuite())
     return suite
 
