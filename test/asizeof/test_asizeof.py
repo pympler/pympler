@@ -223,6 +223,14 @@ class TypesTest(unittest.TestCase):
         self.assertTrue('__dict__' not in refs, refs)
         self.assertTrue('11' in refs, refs)
 
+    def test_bytes(self):
+        '''Test sizing bytes, by themselves and as referents.
+        '''
+        data = bytes(1000)
+        self.assertEqual(asizeof.flatsize(data), sys.getsizeof(data))
+        self.assertTrue(asizeof.asizeof(data) >= sys.getsizeof(data))
+        self.assertTrue(asizeof.asizeof([data]) > 1000)
+
     def test_numpy_array(self):
         '''Test sizing numpy arrays.
         '''
