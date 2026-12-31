@@ -1471,7 +1471,7 @@ try:
 except NameError:  # bytearray new in 2.6, 3.0
     pass
 try:
-    if _typeof(bytes) is not _typeof(str):  # bytes is str in 2.6, bytes new in 2.6, 3.0
+    if bytes is not str:  # bytes is str in 2.6, bytes new in 2.6, 3.0
         _typedef_both(bytes, item=_sizeof.Cbyte, leng=_len)  # bytes new in 2.6, 3.0
 except NameError:  # missing
     pass
