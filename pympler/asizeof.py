@@ -1471,7 +1471,7 @@ try:
 except NameError:  # bytearray new in 2.6, 3.0
     pass
 try:
-    if _typeof(bytes) is not _typeof(str):  # bytes is str in 2.6, bytes new in 2.6, 3.0
+    if bytes is not str:  # bytes is str in 2.6, bytes new in 2.6, 3.0
         _typedef_both(bytes, item=_sizeof.Cbyte, leng=_len)  # bytes new in 2.6, 3.0
 except NameError:  # missing
     pass
@@ -1539,25 +1539,38 @@ try:  # MCCABE 19
             pass
         return False
 
+    def _isnumpy_view(obj):
+        '''Return True for a NumPy object that does not own its data buffer.
+        '''
+        flags = getattr(obj, 'flags', None)
+        return flags is not None and not flags.owndata
+
     def _len_numpy(obj):
         '''NumPy array, matrix, etc. length (in bytes!).
+           Views do not own their data buffer; shared storage is accounted
+           for via the .base referent.
         '''
+        if _isnumpy_view(obj):
+            return 0
         return obj.nbytes  # == obj.size * obj.itemsize
 
     def _len_numpy_memmap(obj):
         '''Approximate NumPy memmap in-memory size (in bytes!).
+           Views/slices of a memmap share the base memmap's mapping.
         '''
+        if isinstance(getattr(obj, 'base', None), _numpy.ndarray):
+            return 0
         nb = int(obj.nbytes * _sizeof.amapped)
         # round up to multiple of virtual memory page size
         return ((nb + _PAGESIZE - 1) // _PAGESIZE) * _PAGESIZE
 
     def _numpy_kwds(obj):
         t = _typeof(obj)
-        # .nbytes is included in sys.sizeof size for most numpy
-        # objects except for numpy.memmap (and for the latter it
-        # is the length of the file to be memory-mapped which by
-        # default is the file size less the offset specified)
-        _i, _v = _sizeof.Cbyte, 'itemsize'
+        # .nbytes is included in sys.sizeof size for owning numpy
+        # objects, but not for views/slices (owndata is False) or
+        # numpy.memmap (where .nbytes is the length of the file to be
+        # memory-mapped less the offset specified).
+        _i, _v, _g = _sizeof.Cbyte, 'itemsize', False
         if t is _numpy_memmap:  # isinstance(obj, _numpy_memmap)
             b, _l, nb = 144, _len_numpy_memmap, 0
         elif t.__name__ in ('str', 'str_'):  # numpy.str Deprecated!
@@ -1568,7 +1581,11 @@ try:  # MCCABE 19
             _i =  obj.nbytes // nb
             _v = _Non_vari
         else:  # XXX 96, 128, 144 typical?
-            b, _l, nb = 96, _len_numpy, obj.nbytes
+            b, _l = 96, _len_numpy
+            nb = _l(obj)
+            # Use sys.getsizeof for ndarrays so views and differing ndim
+            # report their own overhead without counting shared data bytes.
+            _g = isinstance(obj, _numpy.ndarray)
         # since item size depends on the nympy data type, set
         # itemsize to 1 byte and use _len_numpy in bytes; note,
         # function itemsize returns the actual size in bytes,
@@ -1578,14 +1595,23 @@ try:  # MCCABE 19
                     leng=_l,
                     refs=_numpy_refs,
                     vari=_v,  # numpy.itemsize
-                    _get= False)  # no _sizeof.get
+                    _get=_g)
 
     def _numpy_refs(obj, named):
-        '''Do NOT return the .base object for NumPy slices, tile,
-           views, etc. since the memory is shared with and "owned"
-           by the .base object (an array for a slice, for example).
+        '''Return .shape and, when present, the backing .base object for
+           NumPy views, slices, etc.  A memoryview base (e.g. from
+           np.frombuffer on a bytearray or array.array) is unwrapped to .obj
+           since memoryview itself is ignored.
         '''
-        return _refs(obj, named, 'shape')  # 'base'
+        for r in _refs(obj, named, 'shape'):
+            yield r
+        base = getattr(obj, 'base', None)
+        if base is not None:
+            if isinstance(base, memoryview):
+                base = base.obj
+                if base is None:
+                    return
+            yield _NamedRef('base', base) if named else base
 
     _all_lens.add(_len_numpy)         # type: ignore
     _all_lens.add(_len_numpy_memmap)  # type: ignore

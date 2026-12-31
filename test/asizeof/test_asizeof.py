@@ -235,6 +235,138 @@ class TypesTest(unittest.TestCase):
             size = asizeof.asizeof(x)
             self.assertTrue(size > 1000, size)
 
+    def test_numpy_views(self):
+        '''Test sizing numpy views, slices, and shared bases.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('numpy not installed')
+
+        import array
+        import tempfile
+
+        base = np.arange(1_000_000, dtype=np.uint8)
+        first = base[:10]
+        second = base[-10:]
+        base_size = asizeof.asizeof(base)
+
+        # Owning array has no base ref; views reference their base.
+        self.assertNotIn('base', dict(asizeof.refs(base, named=True)))
+        self.assertIs(dict(asizeof.refs(first, named=True))['base'], base)
+
+        # Flat size excludes shared data bytes for views.
+        self.assertEqual(asizeof.flatsize(base, align=0), sys.getsizeof(base))
+        self.assertEqual(asizeof.flatsize(first, align=0), sys.getsizeof(first))
+        self.assertEqual(asizeof.leng(base), base.nbytes)
+        self.assertEqual(asizeof.leng(first), 0)
+
+        # A single view keeps the full backing allocation alive.
+        first_size = asizeof.asizeof(first)
+        self.assertGreaterEqual(first_size, base_size + sys.getsizeof(first))
+        self.assertLess(first_size, base_size + sys.getsizeof(first) + 200)
+
+        # Shared base is counted only once across multiple views.
+        pair = (first, second)
+        pair_size = asizeof.asizeof(pair)
+        self.assertGreaterEqual(
+            pair_size,
+            base_size + sys.getsizeof(first) + sys.getsizeof(second)
+            + sys.getsizeof(pair),
+        )
+        self.assertLess(pair_size, base_size + 1024)
+
+        # Base passed alongside views is also counted only once.
+        self.assertLess(asizeof.asizeof(base, first, second), base_size + 1024)
+        self.assertLess(asizeof.asizeof(first, second, base), base_size + 1024)
+
+        # Sizing a view before any owning ndarray does not corrupt the typedef.
+        saved_typedef = asizeof._typedefs.pop(np.ndarray, None)
+        try:
+            view_first_size = asizeof.asizeof(first)
+            self.assertEqual(
+                asizeof.flatsize(first, align=0), sys.getsizeof(first)
+            )
+            self.assertEqual(
+                asizeof.flatsize(base, align=0), sys.getsizeof(base)
+            )
+            self.assertEqual(view_first_size, first_size)
+        finally:
+            if saved_typedef is not None:
+                asizeof._typedefs[np.ndarray] = saved_typedef
+
+        # Views with differing ndim report their own overhead.
+        view_2d = base.reshape(1000, 1000)
+        self.assertEqual(
+            asizeof.flatsize(view_2d, align=0), sys.getsizeof(view_2d)
+        )
+        self.assertLess(asizeof.asizeof(view_2d), base_size + 1024)
+
+        # broadcast_to and as_strided do not inflate size with virtual nbytes.
+        small = np.arange(10, dtype=np.uint8)
+        bcast = np.broadcast_to(small, (1000, 10))
+        self.assertEqual(asizeof.flatsize(bcast, align=0), sys.getsizeof(bcast))
+        self.assertLess(asizeof.asizeof(bcast), 1024)
+
+        strided = np.lib.stride_tricks.as_strided(
+            small, shape=(1000, 1000), strides=(0, 0)
+        )
+        self.assertEqual(
+            asizeof.flatsize(strided, align=0), sys.getsizeof(strided)
+        )
+        self.assertLess(asizeof.asizeof(strided), 5000)
+
+        # Empty owning array has no base referent.
+        empty = np.arange(0, dtype=np.uint8)
+        self.assertNotIn('base', dict(asizeof.refs(empty, named=True)))
+
+        # np.frombuffer on ndarray (issue #157).
+        arr = np.ones(100_000)
+        arr_bytes = arr.nbytes
+        buf_view = np.frombuffer(arr)
+        del arr
+        self.assertGreaterEqual(asizeof.asizeof(buf_view), arr_bytes)
+
+        # np.frombuffer on bytes.
+        raw = b'x' * 100_000
+        raw_view = np.frombuffer(raw, dtype=np.uint8)[:10]
+        self.assertGreaterEqual(asizeof.asizeof(raw_view), len(raw))
+        self.assertLess(asizeof.asizeof((raw_view, raw)), len(raw) + 1024)
+
+        # np.frombuffer on bytearray (memoryview base unwrapped to bytearray).
+        ba = bytearray(100_000)
+        ba_v1 = np.frombuffer(ba, dtype=np.uint8)[:10]
+        ba_v2 = np.frombuffer(ba, dtype=np.uint8)[-10:]
+        self.assertGreaterEqual(asizeof.asizeof(ba_v1), len(ba))
+        self.assertLess(asizeof.asizeof((ba_v1, ba_v2)), len(ba) + 2048)
+
+        # np.frombuffer on array.array (memoryview base unwrapped).
+        py_arr = array.array('d', [0.0] * 10_000)
+        py_arr_bytes = py_arr.buffer_info()[1] * py_arr.itemsize
+        py_view = np.frombuffer(py_arr, dtype=np.float64)[:10]
+        self.assertGreaterEqual(asizeof.asizeof(py_view), py_arr_bytes)
+
+        # memmap slices share the base memmap without double-counting it.
+        fd, path = tempfile.mkstemp()
+        mm = mm_s1 = mm_s2 = None
+        try:
+            os.write(fd, b'0' * 100_000)
+            os.close(fd)
+            mm = np.memmap(path, dtype=np.uint8, mode='r')
+            mm_s1 = mm[:10]
+            mm_s2 = mm[-10:]
+            mm_flat = asizeof.flatsize(mm, align=0)
+            mm_s1_flat = asizeof.flatsize(mm_s1, align=0)
+            mm_size = asizeof.asizeof(mm)
+            self.assertLess(mm_s1_flat, 1024)
+            self.assertGreater(mm_flat, mm_s1_flat)
+            self.assertLess(mm_flat, 100_000)
+            self.assertGreaterEqual(asizeof.asizeof(mm_s1), mm_size)
+            self.assertLess(asizeof.asizeof((mm_s1, mm_s2)), mm_size + 1024)
+        finally:
+            mm = mm_s1 = mm_s2 = None
+            os.unlink(path)
+
 
 class FunctionTest(unittest.TestCase):
     '''Test exposed functions and parameters.

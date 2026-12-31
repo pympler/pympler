@@ -180,8 +180,15 @@ exposes only ten bytes.
 If the ``numpy.ndarray`` row shows only the view, inspect ``view.base``
 directly. In this example it is the array that owns the buffer.
 Its ``nbytes`` counts the data bytes, while ``asizeof(view.base)`` also
-includes the array object's overhead. If several views share the same
-base array, count it only once.
+includes the array object's overhead.
+
+``asizeof.asizeof(view)`` follows ``view.base`` and accounts for the
+backing storage while keeping the view's own flat size separate from
+the shared data bytes. When several views share the same base object,
+``asizeof`` counts that base only once (for example,
+``asizeof.asizeof((view, view[:5]))``). Note that ``SummaryTracker``
+starts from GC-tracked objects and their GC referents, so it may still
+report only the view for untracked numeric arrays.
 
 The refbrowser module
 =====================
