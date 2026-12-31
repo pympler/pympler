@@ -157,9 +157,8 @@ Memory retained by NumPy views
 
 A small slice can keep a large array alive. On CPython, ``SummaryTracker``
 starts with objects tracked by the garbage collector and includes their
-direct referents. A NumPy array of numbers can be untracked, so the
-summary may include the view but miss the array it references through
-``base``.
+referents. NumPy arrays do not report ``base`` to the garbage collector,
+so Pympler follows it explicitly and lists the owner of the data too.
 
 In this example, the view keeps a 1 MB buffer alive even though it
 exposes only ten bytes.
@@ -173,15 +172,13 @@ exposes only ten bytes.
     view = np.arange(1_000_000, dtype=np.uint8)[:10]
     tr.print_diff()
 
-    print(view.nbytes)       # 10
-    print(view.base.nbytes)  # 1000000
-    print(asizeof.asizeof(view.base))
+    print(view.nbytes)              # 10
+    print(asizeof.flatsize(view))   # the view object only
+    print(asizeof.asizeof(view))    # includes the 1 MB buffer
 
-If the ``numpy.ndarray`` row shows only the view, inspect ``view.base``
-directly. In this example it is the array that owns the buffer.
-Its ``nbytes`` counts the data bytes, while ``asizeof(view.base)`` also
-includes the array object's overhead. If several views share the same
-base array, count it only once.
+``asizeof`` includes the data a view keeps alive and counts it only once if
+several views share it. If the owner of the data cannot be sized, for example
+an ``mmap`` or a ``bytes`` object, the bytes exposed by the view are counted.
 
 The refbrowser module
 =====================

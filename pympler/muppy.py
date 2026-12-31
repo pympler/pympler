@@ -8,7 +8,7 @@ from inspect import isframe, stack
 
 from sys import getsizeof
 
-from pympler.asizeof import _TPFLAGS
+from pympler.asizeof import _TPFLAGS, _numpy_owner
 
 
 def ignore_object(obj: Any) -> bool:
@@ -53,7 +53,13 @@ def get_objects(remove_dups: bool = True, include_frames: bool = False
     while worklist:
         # gc.get_objects returns only container objects, but we also want
         # the untracked objects (including nested tuples) referenced by them
-        for ref in gc.get_referents(worklist.pop()):
+        obj = worklist.pop()
+        refs = gc.get_referents(obj)
+        # NumPy arrays do not report the owner of their data to gc
+        owner = _numpy_owner(obj)
+        if owner is not None:
+            refs.append(owner)
+        for ref in refs:
             if not gc.is_tracked(ref) and not ignore_object(ref):
                 ref_id = id(ref)
                 if ref_id not in seen_untracked:

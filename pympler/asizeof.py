@@ -1279,6 +1279,9 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
         # with variable .itemsize like numpy.arrays, etc.
         if self._get:
             s = _sizeof.get(obj, s)
+        if _numpy and self.leng is _len_numpy \
+                  and isinstance(obj, _numpy.ndarray):
+            s = _flat_numpy(obj)
         if mask:
             s = _sizeof.align(s, mask)
         return s
@@ -1551,6 +1554,32 @@ try:  # MCCABE 19
         # round up to multiple of virtual memory page size
         return ((nb + _PAGESIZE - 1) // _PAGESIZE) * _PAGESIZE
 
+    def _numpy_owner(obj):
+        '''Return the object owning the data of a NumPy array which does not
+           own its data, provided that object can be sized, otherwise None.
+        '''
+        if not isinstance(obj, _numpy.ndarray) or obj.flags.owndata \
+           or (_numpy_memmap and isinstance(obj, _numpy_memmap)):
+            return None
+        b = obj.base
+        # as_strided and sliding_window_view keep the array in a helper
+        if type(b).__name__ == 'DummyArray':
+            b = getattr(b, 'base', None)
+        if isinstance(b, memoryview):  # e.g. from numpy.frombuffer
+            b = b.obj
+        if isinstance(b, (_numpy.ndarray, bytearray, _array)):
+            return b
+        return None  # e.g. mmap, bytes (sized as 0) or extension memory
+
+    def _flat_numpy(obj):
+        '''NumPy array flat size: the array header plus the data, unless
+           the data is sized as part of the owning object.
+        '''
+        s = _sizeof.get(obj, 0)  # includes the data only if owned
+        if not obj.flags.owndata and _numpy_owner(obj) is None:
+            s += obj.nbytes
+        return s
+
     def _numpy_kwds(obj):
         t = _typeof(obj)
         # .nbytes is included in sys.sizeof size for most numpy
@@ -1581,11 +1610,15 @@ try:  # MCCABE 19
                     _get= False)  # no _sizeof.get
 
     def _numpy_refs(obj, named):
-        '''Do NOT return the .base object for NumPy slices, tile,
-           views, etc. since the memory is shared with and "owned"
-           by the .base object (an array for a slice, for example).
+        '''Return the shape and, for NumPy slices, views, etc. also the
+           object owning the data, since the view keeps all of it alive.
+           That object is sized only once, even if shared by many views.
         '''
-        return _refs(obj, named, 'shape')  # 'base'
+        for r in _refs(obj, named, 'shape'):
+            yield r
+        b = _numpy_owner(obj)
+        if b is not None:
+            yield _NamedRef('base', b) if named else b
 
     _all_lens.add(_len_numpy)         # type: ignore
     _all_lens.add(_len_numpy_memmap)  # type: ignore
@@ -1593,6 +1626,11 @@ try:  # MCCABE 19
 
 except ImportError:  # no NumPy
     _numpy = _numpy_kwds = None  # type: ignore  # see function _typedef below
+
+    def _numpy_owner(unused):  # PYCHOK expected
+        '''Not applicable, no NumPy.
+        '''
+        return None
 
     def _isnumpy(unused):  # PYCHOK expected
         '''Not applicable, no NumPy.

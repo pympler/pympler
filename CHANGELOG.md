@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `asizeof` includes the data a NumPy view keeps alive, counting shared storage
+  only once.
+- `muppy.get_objects` finds the objects owning the data of NumPy views (#157).
 - Keep connected objects in one subgraph in `ReferenceGraph.split()` and
   `split_and_sort()`.
 - Accept lists of objects to ignore in `ObjectTracker` diff methods.
