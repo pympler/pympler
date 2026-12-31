@@ -77,6 +77,23 @@ class TrackerTest(unittest.TestCase):
         # providing summary2 without summary1 should raise an exception
         self.assertRaises(ValueError, stracker.diff, summary2=sn2)
 
+    def test_stracker_numpy_base(self):
+        """Test that SummaryTracker counts data retained by a NumPy view."""
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy is not installed')
+
+        stracker = tracker.SummaryTracker()
+        view = np.frombuffer(np.ones(1000000, dtype=np.uint8))
+        base = view.base.obj
+        holder = [view]
+        diff = stracker.diff()
+        row = next((row for row in diff if row[0] == str(np.ndarray)), None)
+        self.assertIsNotNone(row, diff)
+        self.assertGreaterEqual(row[1], 1, diff)
+        self.assertGreaterEqual(row[2], sys.getsizeof(base), diff)
+
 
 #    def test_stracker_for_leaks_in_tracker(self):
 #        """Test if any operations of the tracker leak memory."""

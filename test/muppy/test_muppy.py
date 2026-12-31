@@ -295,6 +295,23 @@ assert set(map(id, result)) == {id(left), id(right)}
         self.assertIn(id(inner), object_ids)
         self.assertIn(id(leaf), object_ids)
 
+    def test_numpy_base(self):
+        """Test that NumPy view bases are discovered by object traversal."""
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy is not installed')
+
+        view = np.frombuffer(np.ones(1000000, dtype=np.uint8))
+        base = view.base.obj
+        holder = [view]
+        self.assertTrue(gc.is_tracked(holder))
+
+        object_ids = {id(o) for o in muppy.get_objects()}
+        self.assertIn(id(base), object_ids)
+        referent_ids = {id(o) for o in muppy.get_referents(view, level=2)}
+        self.assertIn(id(base), referent_ids)
+
 
 def suite():
     suite = unittest.TestLoader().loadTestsFromTestCase(MuppyTest)

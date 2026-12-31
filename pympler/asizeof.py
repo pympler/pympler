@@ -957,6 +957,12 @@ def _seq_refs(obj, unused):  # named unused for PyChecker
     return obj  # XXX for r in obj: yield r
 
 
+def _memoryview_refs(obj, named):
+    '''Return the object exporting a memoryview's buffer.
+    '''
+    return _refs(obj, named, 'obj')
+
+
 def _stat_refs(obj, named):
     '''Return referents of a os.stat object.
     '''
@@ -994,7 +1000,8 @@ def _weak_refs(obj, unused):  # unused for named
 _all_refs = {None, _cell_refs, _class_refs, _co_refs, _dict_refs, _enum_refs,
                    _exc_refs, _file_refs, _frame_refs, _func_refs, _gen_refs,
                    _im_refs, _inst_refs, _iter_refs, _module_refs, _namedtuple_refs,
-                   _prop_refs, _seq_refs, _stat_refs, _statvfs_refs, _tb_refs,
+                   _memoryview_refs, _prop_refs, _seq_refs, _stat_refs,
+                   _statvfs_refs, _tb_refs,
                    _type_refs, _weak_refs}  # type: Set[Union[None, Callable], ...]
 
 
@@ -1426,7 +1433,9 @@ def _typedef_code(typ, base=0, refs=None, kind=_kind_static, heap=False):
 _typedef_both(complex)
 _typedef_both(float)
 _typedef_both(int, leng=_len_int)  # see _len_int
-_typedef_both(list, refs=_seq_refs, leng=_len_list, item=_sizeof.Cvoidp)  # sizeof(PyObject*)
+_typedef_both(list, refs=_seq_refs, leng=_len_list,
+              item=_sizeof.Cvoidp)  # sizeof(PyObject*)
+_typedef_both(memoryview, refs=_memoryview_refs)
 _typedef_both(property, refs=_prop_refs)
 _typedef_both(str, leng=_len_unicode, item=_sizeof.Cunicode)
 _typedef_both(_typeof(Ellipsis))
@@ -1558,6 +1567,7 @@ try:  # MCCABE 19
         # is the length of the file to be memory-mapped which by
         # default is the file size less the offset specified)
         _i, _v = _sizeof.Cbyte, 'itemsize'
+        _get = False
         if t is _numpy_memmap:  # isinstance(obj, _numpy_memmap)
             b, _l, nb = 144, _len_numpy_memmap, 0
         elif t.__name__ in ('str', 'str_'):  # numpy.str Deprecated!
@@ -1569,6 +1579,9 @@ try:  # MCCABE 19
             _v = _Non_vari
         else:  # XXX 96, 128, 144 typical?
             b, _l, nb = 96, _len_numpy, obj.nbytes
+            # ndarray.__sizeof__ includes the data only when the array owns it.
+            # For views, use it to avoid counting the shared bytes twice.
+            _get = isinstance(obj, _numpy.ndarray)
         # since item size depends on the nympy data type, set
         # itemsize to 1 byte and use _len_numpy in bytes; note,
         # function itemsize returns the actual size in bytes,
@@ -1578,14 +1591,17 @@ try:  # MCCABE 19
                     leng=_l,
                     refs=_numpy_refs,
                     vari=_v,  # numpy.itemsize
-                    _get= False)  # no _sizeof.get
+                    _get=_get)
 
     def _numpy_refs(obj, named):
-        '''Do NOT return the .base object for NumPy slices, tile,
-           views, etc. since the memory is shared with and "owned"
-           by the .base object (an array for a slice, for example).
+        '''Return the shape and the base object holding shared array data.
         '''
-        return _refs(obj, named, 'shape')  # 'base'
+        attrs = ['shape']
+        # A memmap's mapped data is accounted for by _len_numpy_memmap.
+        if _numpy_memmap is None or _typeof(obj) is not _numpy_memmap:
+            if getattr(obj, 'base', None) is not None:
+                attrs.append('base')
+        return _refs(obj, named, *attrs)
 
     _all_lens.add(_len_numpy)         # type: ignore
     _all_lens.add(_len_numpy_memmap)  # type: ignore

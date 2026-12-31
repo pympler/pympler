@@ -235,6 +235,45 @@ class TypesTest(unittest.TestCase):
             size = asizeof.asizeof(x)
             self.assertTrue(size > 1000, size)
 
+    def test_numpy_view_base(self):
+        '''Test that views count their shared base allocation once.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy is not installed')
+
+        base = np.arange(1000000, dtype=np.uint8)
+        first = base[:10]
+        last = base[-10:]
+
+        base_size = asizeof.asizeof(base)
+        first_size = asizeof.asizeof(first)
+        self.assertGreater(first_size, base_size)
+        self.assertLess(first_size - base_size, 256)
+
+        combined_size = asizeof.asizeof((first, last))
+        self.assertGreaterEqual(combined_size, base_size)
+        self.assertLess(combined_size, first_size + asizeof.asizeof(last))
+
+        refs = [ref for name, ref in asizeof.refs(first, named=True)
+                if name == 'base']
+        self.assertEqual(len(refs), 1)
+        self.assertIs(refs[0], base)
+
+    def test_numpy_frombuffer_base(self):
+        '''Test that frombuffer views account for an ndarray via memoryview.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy is not installed')
+
+        base = np.arange(1000000, dtype=np.uint8)
+        view = np.frombuffer(base)
+        self.assertIs(view.base.obj, base)
+        self.assertGreater(asizeof.asizeof(view), asizeof.asizeof(base))
+
 
 class FunctionTest(unittest.TestCase):
     '''Test exposed functions and parameters.
