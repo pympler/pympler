@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Wake the background snapshot monitor when stopping it, even if the
+  sampling interval has not elapsed.
 - Keep connected objects in one subgraph in `ReferenceGraph.split()` and
   `split_and_sort()`.
 - Accept lists of objects to ignore in `ObjectTracker` diff methods.
