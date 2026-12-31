@@ -1279,6 +1279,9 @@ class _Typedef(object):  # never sized, in cached_asizeof.py
         # with variable .itemsize like numpy.arrays, etc.
         if self._get:
             s = _sizeof.get(obj, s)
+        if _numpy and self.leng is _len_numpy \
+                  and isinstance(obj, _numpy.ndarray):
+            s = _flat_numpy(obj)
         if mask:
             s = _sizeof.align(s, mask)
         return s
@@ -1520,8 +1523,13 @@ try:  # MCCABE 19
         _numpy_memmap = _numpy.memmap
     except AttributeError:
         _numpy_memmap = None
+    # types of objects which may own the data of a NumPy array and
+    # are sized including that data, except mmap: mapped pages are
+    # not necessarily in memory, only the mmap object is sized
+    _numpy_owners = _numpy.ndarray, bytes, bytearray, _array
     try:
-        from mmap import PAGESIZE as _PAGESIZE
+        from mmap import mmap as _mmap, PAGESIZE as _PAGESIZE
+        _numpy_owners += (_mmap,)
         if _PAGESIZE < 1024:
             raise ImportError
     except ImportError:
@@ -1545,11 +1553,35 @@ try:  # MCCABE 19
         return obj.nbytes  # == obj.size * obj.itemsize
 
     def _len_numpy_memmap(obj):
-        '''Approximate NumPy memmap in-memory size (in bytes!).
+        '''Approximate NumPy memmap in-memory size (in bytes!), zero
+           for slices, views, etc. of an other memmap.
         '''
+        if isinstance(obj.base, _numpy.ndarray):
+            return 0
         nb = int(obj.nbytes * _sizeof.amapped)
         # round up to multiple of virtual memory page size
         return ((nb + _PAGESIZE - 1) // _PAGESIZE) * _PAGESIZE
+
+    def _numpy_owner(obj):
+        '''Return the object owning the data of a NumPy array or None if
+           the array owns its data or the owner can not be sized properly.
+        '''
+        b = obj.base if isinstance(obj, _numpy.ndarray) else None
+        # as_strided and sliding_window_view keep the array in a helper
+        if type(b).__name__ == 'DummyArray':
+            b = b.base
+        if isinstance(b, memoryview):  # e.g. from numpy.frombuffer
+            b = b.obj
+        return b if isinstance(b, _numpy_owners) else None
+
+    def _flat_numpy(obj):
+        '''NumPy array flat size: the array header plus the data, unless
+           the data is sized as part of the owning object.
+        '''
+        s = _sizeof.get(obj, 0)  # includes the data only if owned
+        if not obj.flags.owndata and _numpy_owner(obj) is None:
+            s += obj.nbytes
+        return s
 
     def _numpy_kwds(obj):
         t = _typeof(obj)
@@ -1581,11 +1613,15 @@ try:  # MCCABE 19
                     _get= False)  # no _sizeof.get
 
     def _numpy_refs(obj, named):
-        '''Do NOT return the .base object for NumPy slices, tile,
-           views, etc. since the memory is shared with and "owned"
-           by the .base object (an array for a slice, for example).
+        '''Return the shape and, for NumPy slices, views, etc. also the
+           object owning the data, since the view keeps all of it alive.
+           That object is sized only once, even if shared by many views.
         '''
-        return _refs(obj, named, 'shape')  # 'base'
+        for r in _refs(obj, named, 'shape'):
+            yield r
+        b = _numpy_owner(obj)
+        if b is not None:
+            yield _NamedRef('base', b) if named else b
 
     _all_lens.add(_len_numpy)         # type: ignore
     _all_lens.add(_len_numpy_memmap)  # type: ignore

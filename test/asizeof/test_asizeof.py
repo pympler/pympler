@@ -1,8 +1,13 @@
+import ctypes
 import gc
 import os
 import sys
+import tempfile
 import unittest
 import weakref
+
+from array import array
+from mmap import mmap
 
 import pympler.asizeof as asizeof
 
@@ -242,6 +247,103 @@ class TypesTest(unittest.TestCase):
             x = arange(1000)
             size = asizeof.asizeof(x)
             self.assertTrue(size > 1000, size)
+
+    def test_numpy_view(self):
+        '''A view includes the whole buffer it keeps alive.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        base = np.zeros(1000000, dtype=np.uint8)
+        for view in (base[:10], base[-10:], base[::1000], base[:10][:5],
+                     base.reshape(1000, 1000).T):
+            size = asizeof.asizeof(view)
+            self.assertTrue(base.nbytes < size < base.nbytes + 2000, size)
+            self.assertTrue(asizeof.flatsize(view) < 1000)
+
+    def test_numpy_shared_buffer(self):
+        '''Shared storage is counted only once, in any order.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        base = np.zeros(1000000, dtype=np.uint8)
+        first, last = base[:10], base[-10:]
+        for objs in ((first, last), (base, first, last), (first, base)):
+            size = asizeof.asizeof(*objs)
+            self.assertTrue(base.nbytes < size < base.nbytes + 2000, size)
+            sizes = asizeof.asizesof(*objs)
+            self.assertEqual(sum(sizes), size, sizes)
+        size = asizeof.asizeof((first, last))
+        self.assertTrue(base.nbytes < size < base.nbytes + 2000, size)
+
+    def test_numpy_buffer_objects(self):
+        '''Arrays wrapping another object include that object once.
+        '''
+        try:
+            import numpy as np
+            from numpy.lib.stride_tricks import as_strided
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        n = 100000
+        base = np.zeros(n, dtype=np.uint8)
+        for buf in (bytes(n), bytearray(n), memoryview(bytearray(n))[:10],
+                    array('B', bytes(n)), base):
+            arr = np.frombuffer(buf, dtype=np.uint8)
+            size = asizeof.asizeof(arr, np.frombuffer(buf, dtype=np.uint8))
+            self.assertTrue(n < size < n + 2000, (type(buf), size))
+        size = asizeof.asizeof(as_strided(base, shape=(1000, n), strides=(0, 1)))
+        self.assertTrue(n < size < n + 5000, size)
+
+    def test_numpy_partial_buffer(self):
+        '''The whole buffer is included, even if only partly exposed.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        arr = np.frombuffer(bytes(100000), dtype=np.uint8, count=10)
+        self.assertTrue(asizeof.asizeof(arr) > 100000)
+
+    def test_numpy_unknown_owner(self):
+        '''If the owner cannot be sized, the exposed bytes are counted.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        arr = np.ctypeslib.as_array((ctypes.c_uint8 * 100000)())
+        for obj in (arr, arr[:10]):
+            size = asizeof.asizeof(obj)
+            self.assertTrue(100000 < size < 102000, size)
+
+    def test_numpy_mmap(self):
+        '''Mapped data is not included.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        arr = np.frombuffer(mmap(-1, 1000000), dtype=np.uint8)
+        for obj in (arr, arr[:10]):
+            self.assertTrue(asizeof.asizeof(obj) < 2000)
+
+    def test_numpy_memmap_views(self):
+        '''Views of a memmap include the memmap, but only once.
+        '''
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        with tempfile.TemporaryFile() as f:
+            mm = np.memmap(f, dtype=np.uint8, mode='w+', shape=1000000)
+            size = asizeof.asizeof(mm)
+            for objs in ((mm[:10],), (mm[:], mm[:]), (np.asarray(mm), mm)):
+                total = asizeof.asizeof(*objs)
+                self.assertTrue(size <= total < size + 1000, (size, total))
+            del mm, objs  # close the mapping before the file
 
 
 class FunctionTest(unittest.TestCase):
