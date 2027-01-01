@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Apply fractional limits in `ConsoleStats.print_stats` after filtering by class.
 - Format negative summary size differences using the same units as positive sizes.
 - Fix Linux `/proc/self/stat` parsing when process names contain spaces or parentheses, and reset `os_specific` on repeated `ProcessMemoryInfo.update()` calls.
+- Sort `Stats` by the size in the largest snapshot for `tsize`.
 
 ## 1.1 - 2024-06-28
 
