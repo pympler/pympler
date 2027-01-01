@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Wake the background snapshot monitor when stopping it, even if the
+  sampling interval has not elapsed.
 - Keep the previous statistics intact when loading an incomplete dump.
 - Include the size of `bytes` objects in `asizeof`, which were sized as 0.
 - `asizeof` includes the data a NumPy view keeps alive, counting shared storage

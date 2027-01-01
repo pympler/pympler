@@ -12,8 +12,8 @@ from typing import Any, Callable, Dict, IO, List, Optional, Tuple
 from collections import defaultdict
 from functools import partial
 from inspect import stack, isclass
-from threading import Thread, Lock
-from time import sleep, time
+from threading import Event, Thread, Lock
+from time import time
 from weakref import ref as weakref_ref
 
 from pympler.classtracker_stats import ConsoleStats
@@ -213,17 +213,16 @@ class PeriodicThread(Thread):
         """
         self.interval = interval
         self.tracker = tracker
-        self.stop = False
+        self.stop = Event()
         super(PeriodicThread, self).__init__(*args, **kwargs)
 
     def run(self) -> None:
         """
         Loop until a stop signal is set.
         """
-        self.stop = False
-        while not self.stop:
+        while not self.stop.is_set():
             self.tracker.create_snapshot()
-            sleep(self.interval)
+            self.stop.wait(self.interval)
 
 
 class Snapshot(object):
@@ -525,11 +524,11 @@ class ClassTracker(object):
     def stop_periodic_snapshots(self) -> None:
         """
         Post a stop signal to the thread that takes the periodic snapshots. The
-        function waits for the thread to terminate which can take some time
-        depending on the configured interval.
+        function waits for any snapshot in progress to finish, but wakes a
+        thread waiting for its next interval.
         """
         if self._periodic_thread and self._periodic_thread.is_alive():
-            self._periodic_thread.stop = True
+            self._periodic_thread.stop.set()
             self._periodic_thread.join()
             self._periodic_thread = None
 
