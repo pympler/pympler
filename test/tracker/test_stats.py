@@ -1,5 +1,6 @@
 
 import os
+import pickle
 import re
 import sys
 import unittest
@@ -50,6 +51,16 @@ class LogTestCase(unittest.TestCase):
     def tearDown(self):
         self.tracker.stop_periodic_snapshots()
         self.tracker.clear()
+
+
+    def test_incomplete_dump(self):
+        stats = Stats()
+        original_index = stats.index
+        with BytesIO(pickle.dumps({'Foo': []})) as stream:
+            with self.assertRaises(EOFError):
+                stats.load_stats(stream)
+            self.assertFalse(stream.closed)
+        self.assertIs(stats.index, original_index)
 
 
     def test_dump(self):
