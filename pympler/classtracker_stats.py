@@ -219,6 +219,8 @@ class Stats(object):
                 attribute = getattr(obj, attr, '')
                 if attr in ('tsize', 'size'):
                     attribute = -int(attribute)
+                elif attribute is None:
+                    attribute = float('inf')
                 keys.append(attribute)
             return tuple(keys)
 

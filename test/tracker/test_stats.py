@@ -1,4 +1,5 @@
 
+import gc
 import os
 import pickle
 import re
@@ -134,6 +135,22 @@ class LogTestCase(unittest.TestCase):
         self.assertEqual(stats.sorted[0].classname, 'Bar')
         self.assertRaises(ValueError, stats.sort_stats, 'name', 42, 'classn')
         stats.sort_stats('classname')
+
+    def test_sort_stats_by_death_with_live_object(self):
+        """Sorting by death time must handle live objects without a death."""
+        self.tracker.track_class(Foo, name='Foo')
+        dead = Foo()
+        alive = Foo()
+        self.tracker.create_snapshot()
+        del dead
+        gc.collect()
+        self.tracker.create_snapshot()
+
+        stats = self.tracker.stats
+        stats.sort_stats('death')
+
+        self.assertIsNotNone(stats.sorted[0].death)
+        self.assertIsNone(stats.sorted[1].death)
 
 
     def test_dump_load_with_filename(self):
