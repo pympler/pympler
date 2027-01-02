@@ -1,5 +1,7 @@
 
+import gc
 import os
+import pickle
 import re
 import sys
 import unittest
@@ -7,6 +9,7 @@ import unittest
 from io import StringIO, BytesIO
 from shutil import rmtree
 from tempfile import mkdtemp, mkstemp
+from time import sleep
 
 from pympler.classtracker import ClassTracker
 from pympler.classtracker_stats import ConsoleStats, HtmlStats, Stats
@@ -50,6 +53,16 @@ class LogTestCase(unittest.TestCase):
     def tearDown(self):
         self.tracker.stop_periodic_snapshots()
         self.tracker.clear()
+
+
+    def test_incomplete_dump(self):
+        stats = Stats()
+        original_index = stats.index
+        with BytesIO(pickle.dumps({'Foo': []})) as stream:
+            with self.assertRaises(EOFError):
+                stats.load_stats(stream)
+            self.assertFalse(stream.closed)
+        self.assertIs(stats.index, original_index)
 
 
     def test_dump(self):
@@ -124,6 +137,37 @@ class LogTestCase(unittest.TestCase):
         self.assertRaises(ValueError, stats.sort_stats, 'name', 42, 'classn')
         stats.sort_stats('classname')
 
+    def test_sort_stats_by_death_with_live_object(self):
+        """Sorting by death time must handle live objects without a death."""
+        self.tracker.track_class(Foo, name='Foo')
+        dead = Foo()
+        alive = Foo()
+        self.tracker.create_snapshot()
+        del dead
+        gc.collect()
+        self.tracker.create_snapshot()
+
+        stats = self.tracker.stats
+        stats.sort_stats('death')
+
+        self.assertIsNotNone(stats.sorted[0].death)
+        self.assertIsNone(stats.sorted[1].death)
+
+
+    def test_sort_stats_tsize(self):
+        """Test that 'tsize' refers to the largest snapshot.
+        """
+        foo = Foo()
+        foo.data = 'x' * 100000
+        self.tracker.track_object(foo)
+        self.tracker.create_snapshot()
+        largest = self.tracker.snapshots[0].tracked_total
+        del foo.data
+        sleep(0.05)  # distinct timestamps with coarse clocks
+        self.tracker.create_snapshot()
+
+        stats = self.tracker.stats.sort_stats('tsize')
+        self.assertEqual(stats.sorted[0].tsize, largest)
 
     def test_dump_load_with_filename(self):
         """Test serialization with filename.
@@ -329,8 +373,10 @@ class LogTestCase(unittest.TestCase):
 if __name__ == "__main__":
     suite = unittest.TestSuite()
     tclasses = [ LogTestCase ]
+    loader = unittest.TestLoader()
+    loader.testMethodPrefix = 'test_'
     for tclass in tclasses:
-        names = unittest.getTestCaseNames(tclass, 'test_')
+        names = loader.getTestCaseNames(tclass)
         suite.addTests(map(tclass, names))
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         sys.exit(1)

@@ -67,6 +67,38 @@ class MuppyTest(unittest.TestCase):
         self.assertEqual(muppy.get_diff([old, shared], [shared, new]),
                          {'+': [new], '-': [old]})
 
+    def test_get_objects_numpy_base(self):
+        """Owners of array buffers are found, although gc does not report them.
+
+        See GitHub issue 157.
+        """
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        first = np.ones(1000)
+        buf = bytearray(1000)
+        raw = bytes(1000)
+        holder = [np.frombuffer(first), np.frombuffer(buf, dtype=np.uint8),
+                  np.frombuffer(raw, dtype=np.uint8)]
+        ids = {id(first), id(buf), id(raw)}
+        del first, buf, raw
+
+        found = {id(o) for o in muppy.get_objects()}
+
+        self.assertTrue(ids <= found)
+        del holder
+
+    def test_get_referents_numpy_base(self):
+        """The base of a NumPy view is one of its referents."""
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('NumPy not installed')
+        base = np.ones(1000)
+        referents = muppy.get_referents(base[:10])
+        self.assertTrue(any(ref is base for ref in referents))
+
     def test_filter_by_type(self):
         """Test that only elements of a certain type are included,
         no elements are removed which belong to this type and

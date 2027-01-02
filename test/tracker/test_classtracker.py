@@ -1,4 +1,5 @@
 import sys
+import threading
 import time
 import unittest
 
@@ -237,6 +238,20 @@ class SnapshotTestCase(unittest.TestCase):
         self.assertEqual(snapshot.label, '42 (%.3fs)' % snapshot.timestamp)
 
 
+    def test_stop_wakes_background_monitor(self):
+        started = threading.Event()
+        self.tracker.create_snapshot = started.set
+        self.tracker.start_periodic_snapshots(5)
+        self.assertTrue(started.wait(2))
+
+        stopper = threading.Thread(target=self.tracker.stop_periodic_snapshots)
+        stopper.start()
+        try:
+            stopper.join(2)
+            self.assertFalse(stopper.is_alive())
+        finally:
+            stopper.join()
+
     def test_background_monitoring(self):
         """Test background monitoring.
         """
@@ -454,8 +469,10 @@ if __name__ == "__main__":
                 SnapshotTestCase,
                 TrackerTestCase
                ]
+    loader = unittest.TestLoader()
+    loader.testMethodPrefix = 'test_'
     for tclass in tclasses:
-        names = unittest.getTestCaseNames(tclass, 'test_')
+        names = loader.getTestCaseNames(tclass)
         suite.addTests(map(tclass, names))
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         sys.exit(1)

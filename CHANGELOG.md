@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Wake the background snapshot monitor when stopping it, even if the
+  sampling interval has not elapsed.
+- Keep the previous statistics intact when loading an incomplete dump.
+- Include the size of `bytes` objects in `asizeof`, which were sized as 0.
+- `asizeof` includes the data a NumPy view keeps alive, counting shared storage
+  only once. Data of memory-mapped files is not included, except for the share
+  of `numpy.memmap` set with `asizeof.amapped`.
+- `muppy.get_objects` and `muppy.get_referents` follow the `base` of NumPy
+  arrays, such that `SummaryTracker` reports the owner of the data (#157).
 - Keep connected objects in one subgraph in `ReferenceGraph.split()` and
   `split_and_sort()`.
 - Accept lists of objects to ignore in `ObjectTracker` diff methods.
@@ -30,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Fix Linux `/proc/self/stat` parsing when process names contain spaces or parentheses, and reset `os_specific` on repeated `ProcessMemoryInfo.update()` calls.
 - Remove the injected constructor when a tracked subclass without its own
   `__init__` is detached.
+- Sort `Stats` by the size in the largest snapshot for `tsize`.
 
 ## 1.1 - 2024-06-28
 

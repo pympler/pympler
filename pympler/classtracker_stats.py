@@ -9,6 +9,7 @@ from typing import (
 import os
 import pickle
 import sys
+from contextlib import nullcontext
 from copy import deepcopy
 from pympler.util.stringutils import trunc, pp, pp_timestamp
 
@@ -118,10 +119,13 @@ class Stats(object):
         The argument `fdump` can be either a filename or an open file object
         that requires read access.
         """
-        if isinstance(fdump, str):
-            fdump = open(fdump, 'rb')
-        self.index = pickle.load(fdump)
-        self.snapshots = pickle.load(fdump)
+        source = (open(fdump, 'rb') if isinstance(fdump, str)
+                  else nullcontext(fdump))
+        with source as stream:
+            index = pickle.load(stream)
+            snapshots = pickle.load(stream)
+        self.index = index
+        self.snapshots = snapshots
         self.sorted = []
 
     def dump_stats(self, fdump: Union[str, IO[bytes]], close: bool = True
@@ -156,6 +160,7 @@ class Stats(object):
             for snapshot in self.snapshots:
                 if snapshot.tracked_total > maxsize:
                     tmax = snapshot.timestamp
+                    maxsize = snapshot.tracked_total
             for key in list(self.index.keys()):
                 for tobj in self.index[key]:
                     tobj.classname = key  # type: ignore
@@ -209,12 +214,15 @@ class Stats(object):
         if not args:
             args = criteria
 
-        def args_to_tuple(obj: 'TrackedObject') -> Tuple[str, ...]:
-            keys: List[str] = []
+        def args_to_tuple(obj: 'TrackedObject'
+                          ) -> Tuple[Union[str, int, float], ...]:
+            keys: List[Union[str, int, float]] = []
             for attr in args:
                 attribute = getattr(obj, attr, '')
                 if attr in ('tsize', 'size'):
                     attribute = -int(attribute)
+                elif attribute is None:
+                    attribute = float('inf')
                 keys.append(attribute)
             return tuple(keys)
 
