@@ -213,8 +213,9 @@ class Stats(object):
         if not args:
             args = criteria
 
-        def args_to_tuple(obj: 'TrackedObject') -> Tuple[str, ...]:
-            keys: List[str] = []
+        def args_to_tuple(obj: 'TrackedObject'
+                          ) -> Tuple[Union[str, int, float], ...]:
+            keys: List[Union[str, int, float]] = []
             for attr in args:
                 attribute = getattr(obj, attr, '')
                 if attr in ('tsize', 'size'):
