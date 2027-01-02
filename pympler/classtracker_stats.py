@@ -672,9 +672,8 @@ class HtmlStats(Stats):
         to the tracked classes.
         """
         try:
-            from pylab import (figure, title, xlabel, ylabel, plot, fill,
-                               legend, savefig)
-            import matplotlib.mlab as mlab
+            from pylab import (figure, title, xlabel, ylabel, plot,
+                               fill_between, legend, savefig)
         except ImportError:
             return self.nopylab_msg % ("memory allocation")
 
@@ -692,8 +691,7 @@ class HtmlStats(Stats):
                       for fp in self.snapshots
                       if fp.classes is not None]
                 sz = [sx + sy for sx, sy in zip(base, sz)]
-                xp, yp = mlab.poly_between(times, base, sz)
-                polys.append(((xp, yp), {'label': cn}))
+                polys.append((times, base, sz, cn))
                 poly_labels.append(cn)
                 base = sz
 
@@ -709,8 +707,8 @@ class HtmlStats(Stats):
                  for fp in self.snapshots]
         plot(times, sizes, 'b--', label='Tracked total')
 
-        for (args, kwds) in polys:
-            fill(*args, **kwds)
+        for (x, y1, y2, label) in polys:
+            fill_between(x, y1, y2, label=label)
         legend(loc=2)
         savefig(filename)
 
@@ -723,7 +721,6 @@ class HtmlStats(Stats):
         """
         try:
             from pylab import figure, title, pie, axes, savefig
-            from pylab import sum as pylab_sum
         except ImportError:
             return self.nopylab_msg % ("pie_chart")
 
@@ -737,8 +734,10 @@ class HtmlStats(Stats):
             if v['pct'] > 3.0:
                 classlist.append(k)
                 sizelist.append(v['sum'])
-        sizelist.insert(0, snapshot.asizeof_total - pylab_sum(sizelist))
-        classlist.insert(0, 'Other')
+        other = snapshot.total - sum(sizelist)
+        if other > 0:
+            sizelist.insert(0, other)
+            classlist.insert(0, 'Other')
 
         title("Snapshot (%s) Memory Distribution" % (snapshot.desc))
         figure(figsize=(8, 8))
